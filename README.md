@@ -2,7 +2,7 @@
 
 A local server that imitates the Funnelchat public API and sends signed webhooks, with no real effects: nothing goes out to WhatsApp, nothing is charged, everything stays in memory. Build and test your integration without an account.
 
-It comes from the spec the developer portal publishes (27-11: the snapshots of conversations and accounts of 18-11, and of communities of 27-11): the same operations and events (see [Pending of the spec](#pending-of-the-spec)). What it simulates with state follows production as it was checked on 18-11.
+The bundled snapshot comes from the public developer portal (1 January 2027, 348 operations). See [Pending of the spec](#pending-of-the-spec) for local schema corrections.
 
 ## Try it in 3 minutes, without an account
 
@@ -320,7 +320,15 @@ The official number has no groups (the sandbox account is not in the official gr
 
 **Polls and events** (`/message/poll`, `/message/event`) are closed to API keys in production (`403 route_not_available`) and the published spec does not carry them, so here they are not routes: `404 route_not_found`.
 
-**Everything else** in the spec (broadcasts, flows, kanban boards, contact notes, the rest of groups, campaigns, alerts, the account…) answers **shape only**: see [With state or shape only](#with-state-or-shape-only).
+**Everything else** in the spec (flows, kanban boards, contact notes, the rest of groups, campaigns, alerts, the account…) answers **shape only**: see [With state or shape only](#with-state-or-shape-only).
+### Mensajes, difusiones y comercio
+
+Consulta `GET /_sandbox/operations` para ver qué rutas guardan estado. Los envíos de ubicación, video redondo, CTA, carrusel, OTP, PIX, catálogo, producto y pedido se consultan en el historial del contacto. Los cambios de edición, fijado y borrado se aplican localmente al aceptar la petición. El borrado del chat conserva el historial de Funnelchat. Nunca se contacta a WhatsApp ni se efectúan cobros.
+
+En `POST /api/v1/broadcasts`, prueba primero con `dry_run: true`. Para crear, quita ese campo y envía una `Idempotency-Key` única. Repite la misma petición para recuperar el mismo id. Una difusión inmediata permanece en curso para poder probar `/pause` y `/resume`. La audiencia se aproxima con contactos locales, etiquetas, bloqueos y respuestas. No se cotizan tarifas reales ni se programa una entrega externa.
+
+Las listas de transmisión, el carrito, las colecciones, los productos y los bloqueos pertenecen al número. Los estados y las respuestas se simulan sin descargar archivos. El envío de un pedido no implementa actualizaciones posteriores de pedidos. Usa `POST /_sandbox/events/message.sent_from_phone` para probar el webhook firmado y `POST /_sandbox/reset` para volver al estado inicial.
+
 
 **Validation** follows the spec and reads values like Laravel (`"5"` works as an integer, `"1"` as a boolean). A validation error is a `422` with Laravel's messages per field; a route that does not exist, `404 route_not_found`:
 
@@ -384,7 +392,7 @@ curl -si -X POST http://localhost:4010/api/v1/kanban-settings -H "Authorization:
 
 ```bash
 curl -s http://localhost:4010/_sandbox/operations | jq '.meta'
-# {"total": 260, "stateful": 90, "shape_only": 170, "closed": 0}
+# {"total": 348, "stateful": 136, "shape_only": 212, "closed": 0}
 curl -s http://localhost:4010/_sandbox/operations | jq -r '.data[] | select(.simulated == "shape-only") | "\(.method) \(.path)"'
 ```
 
@@ -653,7 +661,7 @@ You subscribe with the same routes the SDKs and the n8n trigger use (the unified
 | `DELETE /api/v1/webhooks/{id}` | Deletes it (`204`). |
 | `POST /api/v1/webhooks/{id}/test` | Sends a signed `webhook.test` now and answers `{succeeded, response_status, error, duration_ms, delivery_id}`. |
 | `GET /api/v1/webhooks/{id}/deliveries` | The history: one record per attempt, newest first. |
-| `GET /api/v1/webhooks/events` | The event catalog of the spec: the 55 types of the `events` enum of `POST /api/v1/webhooks` and `webhook.test` (not subscribable), all `active`, each with `area`, `status`, `is_critical`, `label`, `description`, `subscribable` and `example`. |
+| `GET /api/v1/webhooks/events` | The event catalog of the spec: the 72 types of the `events` enum of `POST /api/v1/webhooks` and `webhook.test` (not subscribable), all `active`, each with `area`, `status`, `is_critical`, `label`, `description`, `subscribable` and `example`. |
 
 **Each delivery** is a `POST` with the portal's envelope and these headers:
 
@@ -859,7 +867,7 @@ What it does:
 
 **A handler whose operation is not in the spec is not reached:** the route answers `404 route_not_found`, like a route the API does not have. After a regeneration, `GET /_sandbox/operations` says what has state and what answers [shape only](#with-state-or-shape-only).
 
-**The current spec** is the one the portal publishes since its deploy of 27-11, built at 5c9ed62 (sha256 `b98c53bd7dc167cfc77fbd15bb4334d98f2361d56b3edf3e03949ad723135b47`), with the common error format of the API: 210 paths, 260 operations and 58 events (56 types: the 55 of the `events` enum and `webhook.test`, which the three areas document), in 30 groups. The detail is in `spec/procedencia.json`.
+**The current spec** is the public snapshot of 1 January 2027. It contains 272 paths, 348 operations and 75 webhook definitions for 73 distinct events. The source URL and SHA-256 are in `spec/procedencia.json`.
 
 ## Development
 

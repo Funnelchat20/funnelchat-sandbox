@@ -30,6 +30,8 @@ export function createMessage(app: SandboxApp, input: NewMessage): Message {
   const now = input.createdAt ?? new Date();
   const message: Message = {
     id: app.store.ids.message.next(),
+    channel: app.store.devices.get(input.deviceId ?? '')?.provider === 2 ? 'whatsapp_official' : 'whatsapp_qr',
+    to: app.store.contacts.get(input.contactId)?.phone ?? null,
     contactId: input.contactId,
     deviceId: input.deviceId,
     own: input.own,
@@ -102,7 +104,7 @@ export function scheduleLifecycle(app: SandboxApp, message: Message, failure: { 
   const generation = app.generation;
   const later = (seconds: number, task: () => void) =>
     app.scheduler.after(seconds * 1000, () => {
-      if (generation !== app.generation || app.store.messages.get(message.id) !== message) return;
+      if (generation !== app.generation || message.deletedAt || app.store.messages.get(message.id) !== message) return;
       task();
     });
 

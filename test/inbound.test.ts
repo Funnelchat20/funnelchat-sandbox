@@ -20,7 +20,7 @@ describe('POST /_sandbox/inbound/message', () => {
     expect(created!.json.data).toEqual({ contact: { id: res.body.contact.id, name: 'Lucía', phone: '+5491155550001', email: null }, workspace_id: 1 });
     expect(received!.json.type).toBe('message.received');
     expect(received!.json.data).toEqual({
-      message: { id: res.body.message.id, type: 'text', text: 'Hola, ¿tienen stock?', media: null },
+      message: { origin_name: 'contact', origin_detail: null, id: res.body.message.id, type: 'text', text: 'Hola, ¿tienen stock?', media: null },
       contact: { id: res.body.contact.id, name: 'Lucía', phone: '+5491155550001' },
       receiver: { phone: '+5491100000001' },
       device_id: OFFICIAL,
@@ -47,7 +47,14 @@ describe('POST /_sandbox/inbound/message', () => {
     await subscribe(api, receiver.url, ['message.received']);
     await api.call('POST', '/_sandbox/inbound/message', { phone: '5491100000000', type: 'image', file: 'https://example.com/foto.jpg', text: null });
     const [d] = await receiver.waitFor(1);
-    expect(d!.json.data.message).toEqual({ id: expect.stringMatching(MESSAGE_ID), type: 'image', text: null, media: { file: 'https://example.com/foto.jpg' } });
+    expect(d!.json.data.message).toEqual({
+      origin_name: 'contact',
+      origin_detail: null,
+      id: expect.stringMatching(MESSAGE_ID),
+      type: 'image',
+      text: null,
+      media: { file: 'https://example.com/foto.jpg' },
+    });
   });
 
   it('the message shows up in the history, in the conversations and as unread', async () => {

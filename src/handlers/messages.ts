@@ -13,7 +13,7 @@ import type { SandboxApp } from '../app.js';
 import { body, listContext, noContent, ok, type HandlerContext, type HandlerResult, type HandlerTable } from '../http/context.js';
 import { ApiError, fieldError, notFound, objectNotFound, RawApiError, validationFailed } from '../http/errors.js';
 import { cursorPaginate, paginate } from '../http/paginate.js';
-import { resolveFile, type UnsupportedStyle } from '../messaging/files.js';
+import { extensionOf, resolveFile, type UnsupportedStyle } from '../messaging/files.js';
 import { createMessage, scheduleLifecycle } from '../messaging/lifecycle.js';
 import { canonicalParams, templateFileErrors, templateParamsErrors } from '../messaging/template-params.js';
 import {
@@ -137,7 +137,7 @@ function note(ctx: HandlerContext, contact: Contact, device: Device, text: unkno
     viaApi: true,
     status: null,
   });
-  return ok({ message: publicMessage(message) });
+  return ok({ warnings: [], message: publicMessage(message) });
 }
 
 const present = (value: unknown): boolean => value !== undefined && value !== null;
@@ -173,8 +173,24 @@ function sendToContact(ctx: HandlerContext, given: Contact | null, style: Unsupp
   // A menu only by the conversation's route: `send-message` (`SendDirectMessageRequest`) has no `options` rule, so
   // Laravel drops it and the text goes out alone.
   const options = style === 'conversation' && Array.isArray(b.options) ? b.options : null;
-  if (b.note === true && options) throw new RawApiError(422, { error: 'A note cannot carry interactive options.' });
+  if (b.note === true && options) throw fieldError('options', 'Una nota no admite botones.');
   if (given === null) assertUsable(b, getDevice(ctx.app, b.device_id));
+  if (options && typeof b.file === 'string' && b.file) {
+    if (options.length > 3) throw new ApiError(422, 'media_not_allowed_with_list', 'Las listas no admiten archivos.');
+    const ext = extensionOf(b.file);
+    const expected = ['jpg', 'jpeg', 'png'].includes(ext)
+      ? 'image'
+      : ['mp4', '3gp'].includes(ext)
+        ? 'video'
+        : ['pdf', 'doc', 'docx', 'txt', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)
+          ? 'document'
+          : null;
+    if (!expected) throw fieldError('file', 'El archivo no sirve como encabezado.');
+    if (b.file_type && b.file_type !== expected) throw fieldError('file_type', 'El tipo no coincide con la extensión.');
+    if (b.footer) throw fieldError('footer', 'Los botones con archivo no admiten pie.');
+    b.file_type = expected;
+    if (expected === 'document') b.file_name ??= 'documento.' + ext;
+  }
   const file = resolveFile(b, style);
   const device = getDevice(ctx.app, b.device_id);
   if (given === null && !sees(ctx.workspace, device.workspaceId)) throw outsideWorkspace();
@@ -182,6 +198,8 @@ function sendToContact(ctx: HandlerContext, given: Contact | null, style: Unsupp
   if (b.note === true) return note(ctx, contact, device, b.text, reference);
   const text = typeof b.text === 'string' && b.text !== '' ? b.text : null;
   if (!text && !file) throw fieldError('text', 'El campo text es obligatorio cuando file no está presente.');
+  if (options && file && (device.provider === 1 || contact.whatsappId?.endsWith('@lid')))
+    throw new ApiError(422, 'provider_unsupported', 'Estos botones requieren un número oficial.');
   const type = options ? 'interactive' : (file?.type ?? 'text');
   const [message] = send(ctx, {
     device,
@@ -194,10 +212,10 @@ function sendToContact(ctx: HandlerContext, given: Contact | null, style: Unsupp
     clientReference: reference,
     mac: true,
   });
-  return ok({ message: publicMessage(message as Message) });
+  return ok({ warnings: [], message: publicMessage(message as Message) });
 }
 
-const PLACEHOLDER = /\{\{\s*(\d+)\s*\}\}/g;
+const PLACEHOLDER = /\{\{\s*(\d+|[a-z_][a-z0-9_]*)\s*\}\}/g;
 
 /** `{name}`, `{first_name}`, `{email}`, `{phone}` or a custom field: conversations' `ContactPlaceholderResolver`. */
 const CONTACT_PLACEHOLDER = /(?<!\{)\{([^{}\r\n":,]+)\}(?!\})/g;
@@ -233,7 +251,7 @@ function renderTemplate(app: SandboxApp, template: Template, contact: Contact, v
   else if (Array.isArray(variables)) values = Object.fromEntries(variables.map((v, i) => [String(i + 1), v]));
   else values = typeof variables === 'object' ? (variables as Record<string, unknown>) : {};
   const unresolved = new Set<string>();
-  const filled: Record<string, string> = {};
+  const filled: Record<string, string> = Object.create(null);
   for (const [key, value] of Object.entries(values)) {
     if (typeof value === 'string' || typeof value === 'number') filled[key] = resolveValue(app, contact, String(value), unresolved);
   }
@@ -246,7 +264,7 @@ function renderTemplate(app: SandboxApp, template: Template, contact: Contact, v
       { placeholders: placeholders.slice(0, 20), count: placeholders.length },
     );
   }
-  const missing = [...template.body.matchAll(PLACEHOLDER)].map((m) => String(Number(m[1]))).filter((n) => !filled[n]);
+  const missing = [...template.body.matchAll(PLACEHOLDER)].map((m) => String(m[1])).filter((n) => !filled[n]);
   if (missing.length) {
     const placeholders = [...new Set(missing)].map((n) => `{{${n}}}`);
     throw new ApiError(
@@ -256,7 +274,7 @@ function renderTemplate(app: SandboxApp, template: Template, contact: Contact, v
       { placeholders: placeholders.slice(0, 20), count: placeholders.length },
     );
   }
-  return template.body.replace(PLACEHOLDER, (_, n: string) => filled[String(Number(n))] as string);
+  return template.body.replace(PLACEHOLDER, (_, n: string) => filled[n] as string);
 }
 
 /**
@@ -284,7 +302,7 @@ function sendTemplate(ctx: HandlerContext): HandlerResult {
   const b = body(ctx);
   const reference = clientReference(b);
   // A key names the recipient by `contact_id`, or by `phone` (or `whatsapp_id`) alone (conversations v1.19.21).
-  if (!present(b.phone) && !present(b.whatsapp_id)) {
+  if (!present(b.contact_id) && !present(b.phone) && !present(b.whatsapp_id)) {
     throw validationFailed({
       ...(present(b.contact_id) ? {} : { contact_id: ['El campo contact_id es obligatorio cuando ninguno de phone / whatsapp_id está presente.'] }),
       phone: ['El campo phone es obligatorio cuando whatsapp_id no está presente.'],
@@ -327,7 +345,7 @@ function sendTemplate(ctx: HandlerContext): HandlerResult {
     clientReference: reference,
     mac: false,
   });
-  return ok({ message: publicMessage(message as Message) });
+  return ok({ warnings: [], message: publicMessage(message as Message) });
 }
 
 export const messageHandlers: HandlerTable = {
@@ -443,7 +461,7 @@ export const messageHandlers: HandlerTable = {
     if (contact && !sees(ctx.workspace, contact.workspaceId)) throw outsideWorkspace();
     const message = ctx.app.store.messages.get(asId(ctx.path.message));
     if (!contact || !message || message.contactId !== contact.id) throw objectNotFound();
-    return ok(publicMessage(message));
+    return ok({ ...publicMessage(message), ...(message.deletedAt ? { status: 'deleted' } : {}), pricing: null });
   },
 
   // --- templates --------------------------------------------------------------------------------------------
@@ -474,7 +492,20 @@ export const messageHandlers: HandlerTable = {
     const b = body(ctx);
     const { app } = ctx;
     const device = templateDevice(ctx, b.device_id);
-    const errors = { ...templateFileErrors(b.type, b.file), ...templateParamsErrors(b.body, b.params) };
+    if (b.category === 'AUTHENTICATION') {
+      const buttons = (b.buttons ?? []) as Record<string, unknown>[];
+      if (
+        b.body ||
+        buttons.length !== 1 ||
+        !(buttons[0]?.type === 'COPY_CODE' || (buttons[0]?.type === 'OTP' && buttons[0]?.otp_type === 'COPY_CODE'))
+      )
+        throw fieldError('buttons', 'Se requiere un botón para copiar el código, sin texto propio.');
+      b.body = '{{1}} es tu código de verificación.';
+      b.type = 'default';
+    }
+    if (b.carousel && b.category !== 'MARKETING') throw fieldError('carousel', 'El carrusel requiere una plantilla de marketing.');
+    b.type ??= 'default';
+    const errors = b.category === 'AUTHENTICATION' ? {} : { ...templateFileErrors(b.type, b.file), ...templateParamsErrors(b.body, b.params) };
     if (Object.keys(errors).length) throw validationFailed(errors);
     // Not a rule of conversations: Meta refuses such a name after the 201 (the template ends REJECTED). The sandbox
     // refuses it at once.
@@ -486,7 +517,9 @@ export const messageHandlers: HandlerTable = {
       workspaceId: ctx.workspace.id,
       uid: String(1_000_000_000 + id),
       name: String(b.name),
-      body: String(b.body),
+      body: String(b.body ?? ''),
+      carousel: b.carousel,
+      parameterFormat: b.parameter_format === 'named' ? 'named' : 'positional',
       header: typeof b.header === 'string' ? b.header : null,
       footer: typeof b.footer === 'string' ? b.footer : null,
       category: String(b.category),
@@ -563,6 +596,7 @@ export const messageHandlers: HandlerTable = {
         'Este número no tiene plantillas de Meta que sincronizar: está conectado por QR o no tiene una cuenta de WhatsApp Business o credenciales válidas en Meta.',
       );
     }
+    if (ctx.body) return messageHandlers['POST /api/v1/templates']!({ ...ctx, body: { ...body(ctx), device_id: device.id } });
     return { status: 202, body: { status: 'completed' } };
   },
 

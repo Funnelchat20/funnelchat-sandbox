@@ -120,6 +120,12 @@ function generated(op: PublishedOperation): { url: string; body: unknown } {
     query.set(String(param.name), typeof value === 'boolean' ? (value ? '1' : '0') : String(value));
   }
   const schema = requestSchemaOf(op);
+  // The device endpoint also synchronizes without a body. Exercise a real creation example instead of synthesizing null from conditional allOf branches.
+  if (op.path === '/api/v1/devices/{device}/templates' && op.method === 'post')
+    return {
+      url: path,
+      body: { name: 'codigo_acceso', language_code: 'es', category: 'AUTHENTICATION', buttons: [{ type: 'COPY_CODE', text: 'Copiar código' }] },
+    };
   const qs = query.toString();
   return { url: qs ? `${path}?${qs}` : path, body: schema ? exampleFor(schema) : undefined };
 }

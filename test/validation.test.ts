@@ -104,8 +104,8 @@ describe('validation against the spec', () => {
     expect(res.status).toBe(422);
     expect(res.body).toEqual({
       error: 'validation_failed',
-      message: 'El campo device_id es obligatorio. (y 1 error más)',
-      errors: { device_id: ['El campo device_id es obligatorio.'], contact_id: ['El campo contact_id es obligatorio.'] },
+      message: 'El campo device_id es obligatorio.',
+      errors: { device_id: ['El campo device_id es obligatorio.'] },
     });
   });
 
