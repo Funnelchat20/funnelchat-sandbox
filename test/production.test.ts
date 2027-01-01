@@ -154,9 +154,18 @@ describe('the bodies of each route', () => {
     const missing = await api.call('POST', `/api/v1/devices/${OFFICIAL}/templates/${TEMPLATE}/send-template`, { phone: '5491100000000', contact_id: CONTACT, template_variables: { body: {} } });
     expect(missing.body).toMatchObject({ error: 'template_unresolved_placeholder', placeholders: ['{{1}}'], count: 1 });
     expect(await api.call('GET', `/api/v1/contacts/${CONTACT}/messages/${NO_MESSAGE}`)).toMatchObject({ status: 404, body: { error: 'not_found', message: 'Objeto no encontrado.' } });
-    expect(await api.call('POST', `/api/v1/contacts/${CONTACT}/message`, { phone: '5491100000000', device_id: QR, contact_id: CONTACT, note: true, text: 'n', options: [{ id: 'a', label: 'A' }] })).toMatchObject({
+    expect(
+      await api.call('POST', `/api/v1/contacts/${CONTACT}/message`, {
+        phone: '5491100000000',
+        device_id: QR,
+        contact_id: CONTACT,
+        note: true,
+        text: 'n',
+        options: [{ id: 'a', label: 'A' }],
+      }),
+    ).toMatchObject({
       status: 422,
-      body: { error: 'A note cannot carry interactive options.' },
+      body: { error: 'validation_failed', errors: { options: ['Una nota no admite botones.'] } },
     });
   });
 
@@ -179,6 +188,9 @@ describe('numbers and groups', () => {
     // accounts `DeviceResource`, in its order.
     expect(Object.keys(cloud).slice(15)).toEqual([
       'health',
+      'platform',
+      'channel_type',
+      'has_session',
       'number_key',
       'number_key_confirmed',
       'is_coexistence',

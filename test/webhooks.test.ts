@@ -91,7 +91,7 @@ describe('subscriptions', () => {
     const subscribable = (spec.components as any).schemas.StoreWebhookSubscriptionRequest.properties.events.items.enum;
     const types = res.body.data.map((e: { type: string }) => e.type);
     expect(types).toEqual([...subscribable, 'webhook.test']);
-    expect(res.body.meta).toMatchObject({ total: 56, active: 56, envelope_version: 'v1', signature_header: 'X-Funnelchat-Signature' });
+    expect(res.body.meta).toMatchObject({ total: 73, active: 73, envelope_version: 'v1', signature_header: 'X-Funnelchat-Signature' });
     expect(types).toEqual(expect.arrayContaining(['contact.updated', 'message.reaction_failed']));
     for (const gone of ['ai_quota.low_balance', 'ai_quota.topup_succeeded', 'ai_quota.topup_failed', 'billing.plan_blocked', 'subscription.expiring']) {
       expect(types).not.toContain(gone);
@@ -116,14 +116,14 @@ describe('subscriptions', () => {
 });
 
 describe('the events, as the spec the sandbox serves types them', () => {
-  it('message.received with a type the spec does not list goes out, and the spec accepts it', async () => {
+  it('message.received with a type the spec does not list goes out, but falls outside the published enum', async () => {
     const api = await startSandbox();
     const receiver = await startReceiver();
     await subscribe(api, receiver.url, ['message.received']);
     await api.call('POST', '/_sandbox/inbound/message', { contact_id: CONTACT, device_id: OFFICIAL, type: 'a_new_type', text: 'Hola' });
     const [d] = await receiver.waitFor(1);
     expect(d!.json.data.message.type).toBe('a_new_type');
-    expect(conforms(eventData('message.received'), d!.json.data)).toBe(true);
+    expect(conforms(eventData('message.received'), d!.json.data)).toBe(false);
   });
 
   it('whatsapp_form.completed: `label` is always a string, `value` may be null', () => {

@@ -29,7 +29,7 @@ function canonical(value: unknown): unknown {
   );
 }
 
-export async function idempotent(ctx: HandlerContext, resource: 'devices' | 'connect-links', run: () => HandlerResult | Promise<HandlerResult>): Promise<HandlerResult> {
+export async function idempotent(ctx: HandlerContext, resource: string, run: () => HandlerResult | Promise<HandlerResult>): Promise<HandlerResult> {
   const key = ctx.headers['idempotency-key'];
   if (key === undefined) return run();
   if (key.length < 1 || key.length > 255 || !/^[\x21-\x7e]+$/.test(key)) {
@@ -46,7 +46,11 @@ export async function idempotent(ctx: HandlerContext, resource: 'devices' | 'con
   const stored = store.idempotency.get(slot);
   if (stored) {
     if (stored.fingerprint !== fingerprint) {
-      throw new ApiError(422, 'idempotency_key_mismatch', `Ya usaste este ${IDEMPOTENCY_HEADER} con otro cuerpo. Usa una clave nueva para otra operación.`);
+      throw new ApiError(
+        422,
+        'idempotency_key_mismatch',
+        `Ya usaste este ${IDEMPOTENCY_HEADER} con otro cuerpo. Usa una clave nueva para otra operación.`,
+      );
     }
     return { status: stored.status, body: structuredClone(stored.body), headers: { ...stored.headers, [REPLAYED_HEADER]: 'true' } };
   }
@@ -58,7 +62,13 @@ export async function idempotent(ctx: HandlerContext, resource: 'devices' | 'con
   try {
     const result = await run();
     if (result.status >= 200 && result.status < 300) {
-      store.idempotency.set(slot, { fingerprint, status: result.status, body: structuredClone(result.body), headers: { ...result.headers }, storedAt: new Date() });
+      store.idempotency.set(slot, {
+        fingerprint,
+        status: result.status,
+        body: structuredClone(result.body),
+        headers: { ...result.headers },
+        storedAt: new Date(),
+      });
     }
     return result;
   } finally {

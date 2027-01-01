@@ -375,7 +375,7 @@ function sendForm(ctx: HandlerContext): HandlerResult {
     respondedAt: null,
   };
   app.store.formRuns.set(run.id, run);
-  return ok({ message: publicMessage(message as Message) });
+  return ok({ warnings: [], message: publicMessage(message as Message) });
 }
 
 /** `POST /_sandbox/forms/complete`: the contact answers; emits `whatsapp_form.completed` once per run. */

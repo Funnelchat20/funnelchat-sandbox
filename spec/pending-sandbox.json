@@ -318,24 +318,6 @@
       "x-fc-pending": "opaque-ids"
     },
     {
-      "event": "message.received",
-      "property": "device_id",
-      "prefix": "dev",
-      "x-fc-pending": "opaque-ids"
-    },
-    {
-      "event": "message.received",
-      "property": "message.id",
-      "prefix": "msg",
-      "x-fc-pending": "opaque-ids"
-    },
-    {
-      "event": "message.received",
-      "property": "contact.id",
-      "prefix": "ctc",
-      "x-fc-pending": "opaque-ids"
-    },
-    {
       "event": "message.status_changed",
       "property": "message_id",
       "prefix": "msg",
@@ -615,6 +597,74 @@
     },
     "webhook.test": {
       "label": "Evento de prueba",
+      "is_critical": false
+    },
+    "device.proxy_failed": {
+      "label": "Falló el proxy del número",
+      "is_critical": false
+    },
+    "webhook.disabled": {
+      "label": "Webhook deshabilitado",
+      "is_critical": true
+    },
+    "webhook.recovered": {
+      "label": "Webhook reactivado",
+      "is_critical": false
+    },
+    "connect_link.attempt_started": {
+      "label": "Intento de alta iniciado",
+      "is_critical": false
+    },
+    "connect_link.attempt_finished": {
+      "label": "Intento de alta finalizado",
+      "is_critical": false
+    },
+    "connect_link.expired": {
+      "label": "Link de alta vencido",
+      "is_critical": false
+    },
+    "message.deleted": {
+      "label": "Mensaje borrado",
+      "is_critical": false
+    },
+    "message.delete_failed": {
+      "label": "Borrado de mensaje fallido",
+      "is_critical": false
+    },
+    "message.edited": {
+      "label": "Mensaje editado",
+      "is_critical": false
+    },
+    "message.edit_failed": {
+      "label": "Edición de mensaje fallida",
+      "is_critical": false
+    },
+    "contact.blocked": {
+      "label": "Contacto bloqueado",
+      "is_critical": false
+    },
+    "contact.unblocked": {
+      "label": "Contacto desbloqueado",
+      "is_critical": false
+    },
+    "chat.deleted": {
+      "label": "Chat borrado",
+      "is_critical": false
+    },
+    "chat.delete_failed": {
+      "label": "Borrado de chat fallido",
+      "is_critical": false
+    },
+    "message.pinned": {
+      "label": "Mensaje fijado",
+      "is_critical": false
+    },
+    "message.unpinned": {
+      "label": "Mensaje desfijado",
+      "is_critical": false
+    },
+    "message.sent_from_phone": {
+      "label": "Mensaje enviado desde el celular",
       "is_critical": false
     }
   }

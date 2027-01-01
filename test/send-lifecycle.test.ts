@@ -4,7 +4,27 @@
 import { describe, expect, it } from 'vitest';
 import { startReceiver, startSandbox, subscribe, until, OFFICIAL, QR, CONTACT, TEMPLATE, NO_DEVICE } from './helpers.js';
 
-const PUBLIC_MESSAGE_KEYS = ['id', 'contact_id', 'device_id', 'direction', 'type', 'status', 'error', 'client_reference', 'created_at', 'updated_at'];
+const PUBLIC_MESSAGE_KEYS = [
+  'id',
+  'contact_id',
+  'device_id',
+  'chat_id',
+  'to',
+  'channel_type',
+  'identifier',
+  'batch_id',
+  'origin_name',
+  'origin_detail',
+  'edited_at',
+  'pinned',
+  'direction',
+  'type',
+  'status',
+  'error',
+  'client_reference',
+  'created_at',
+  'updated_at',
+];
 
 async function setup(config = {}) {
   const api = await startSandbox(config);
@@ -26,7 +46,7 @@ describe('sending with an API key', () => {
       client_reference: 'pedido-8841',
     });
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body)).toEqual(['message']);
+    expect(Object.keys(res.body)).toEqual(['warnings', 'message']);
     expect(Object.keys(res.body.message)).toEqual(PUBLIC_MESSAGE_KEYS);
     expect(res.body.message).toMatchObject({ contact_id: CONTACT, device_id: OFFICIAL, direction: 'outbound', type: 'text', status: 'queued', error: null, client_reference: 'pedido-8841' });
     const id = res.body.message.id;

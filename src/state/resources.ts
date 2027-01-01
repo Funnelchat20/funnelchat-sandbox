@@ -1,6 +1,7 @@
 /**
  * The public shape of each object, as the domains' Laravel resources write them (keys, order, date formats).
  */
+import { createHash } from 'node:crypto';
 import type { TemplateParams } from '../messaging/template-params.js';
 import { fixedId, iso8601, isoSeconds, laravelJson, sqlDateTime } from '../util.js';
 import type { ConnectLink, Connection, Contact, CustomField, Delivery, Device, Message, Store, Subscription, Tag, Template } from './store.js';
@@ -68,6 +69,8 @@ export function contactResource(store: Store, contact: Contact, mode: 'list' | '
     has_phone: Boolean(contact.phone),
     country_code: '',
     status: contact.status,
+    external_keys: [],
+    previous_phone: null,
     image: contact.image ?? '',
     notes: contact.notes,
     custom_fields: [...contact.customFields.entries()].flatMap(([id, value]) => {
@@ -257,6 +260,18 @@ function phpParams(params: TemplateParams): Record<string, unknown> {
 
 export function templateResource(template: Template, currentDeviceId?: string): Record<string, unknown> {
   return {
+    status_updated_at: null,
+    similarity_state: null,
+    source: null,
+    is_auto_generated: false,
+    carousel: template.carousel,
+    parameter_format: template.parameterFormat ?? 'positional',
+    rejected_reason: template.rejectionReason ?? null,
+    components_hash: createHash('sha256')
+      .update(
+        JSON.stringify([template.category, template.languageCode, template.type, template.header, template.body, template.footer, template.buttons]),
+      )
+      .digest('hex'),
     id: template.id,
     name: template.name,
     text: template.body,
@@ -271,7 +286,7 @@ export function templateResource(template: Template, currentDeviceId?: string): 
     upload_session_id: '',
     header_handle: '',
     file: template.file ?? '',
-    params: phpParams(template.params),
+    params: template.category === 'AUTHENTICATION' ? [] : phpParams(template.params),
     buttons: template.buttons ?? [],
     user_id: ACCOUNT_USER_ID,
     device_id: template.deviceId,
@@ -298,6 +313,10 @@ const GROUPS_NONE = { create: false, add_participants: false, remove_participant
 export function deviceCapabilities(device: Device): Record<string, unknown> {
   const cloud = device.kind === 'cloud';
   return {
+    channel_type: cloud ? 'whatsapp_official' : 'whatsapp_qr',
+    window: cloud ? { applies: true, hours: 24 } : { applies: false },
+    recipient: { kinds: cloud ? ['phone', 'whatsapp_bsuid'] : ['phone'] },
+    limits: { text_max_bytes: null, media_max_mb: null },
     messages: { ...(cloud ? MESSAGES_CLOUD : MESSAGES_QR) },
     groups: { ...(cloud ? GROUPS_NONE : GROUPS_QR) },
     statuses: ['sent', 'delivered', 'read', 'failed'],
@@ -355,6 +374,9 @@ export function deviceResource(device: Device): Record<string, unknown> {
     connected: device.connected ? 1 : 0,
     active: 1,
     health: deviceHealth(device),
+    platform: 'whatsapp',
+    channel_type: device.provider === 2 ? 'whatsapp_official' : 'whatsapp_qr',
+    has_session: device.connected,
     number_key: device.number,
     number_key_confirmed: device.number !== null,
     is_coexistence: device.coexistence,
@@ -420,6 +442,15 @@ export function publicMessage(message: Message): Record<string, unknown> {
     id: message.id,
     contact_id: message.contactId,
     device_id: message.deviceId,
+    chat_id: message.to ? message.to + '@c.us' : null,
+    to: message.own && message.to && message.type !== 'note' ? '+' + message.to : null,
+    channel_type: message.channel ?? null,
+    identifier: null,
+    batch_id: null,
+    origin_name: message.own ? (message.viaApi ? 'api' : 'panel') : 'contact',
+    origin_detail: null,
+    edited_at: message.editedAt?.toISOString() ?? null,
+    pinned: (message.pinUntil ?? 0) > Date.now(),
     direction: message.own ? 'outbound' : 'inbound',
     type: message.type,
     status: message.status,
@@ -437,7 +468,7 @@ export function historyMessage(store: Store, message: Message): Record<string, u
   return {
     chat_id: contact?.phone ? `${contact.phone}@c.us` : '',
     contact_id: message.contactId,
-    content: '',
+    content: message.content ?? '',
     device_id: message.deviceId ?? '',
     error_code: message.error?.code === null || message.error?.code === undefined ? '' : String(message.error.code),
     file: message.file ?? '',
@@ -458,10 +489,14 @@ export function historyMessage(store: Store, message: Message): Record<string, u
     uid: message.uid,
     info: '',
     user_id: ACCOUNT_USER_ID,
-    deleted_at: null,
-    deleted_scope: null,
+    status_name: message.status,
+    type_name: message.type,
+    origin_name: message.own ? (message.viaApi ? 'api' : 'panel') : 'contact',
+    origin_detail: null,
+    deleted_at: message.deletedAt?.toISOString() ?? null,
+    deleted_scope: message.deletedAt ? message.deletedScope : null,
     deleted_by: null,
-    edited_at: null,
+    edited_at: message.editedAt?.toISOString() ?? null,
     reactions: message.reactions.map((r) => ({ emoji: r.emoji, own: r.own })),
     file_original_name: null,
     client_reference: message.clientReference,
@@ -475,6 +510,11 @@ export function subscriptionResource(subscription: Subscription): Record<string,
     url: subscription.url,
     description: subscription.description,
     events: [...subscription.events],
+    disabled_at: null,
+    last_failure: null,
+    delivery: { mode: 'single' },
+    ordering: { mode: 'none' },
+    failure_policy: { mode: 'consecutive', consecutive_failures: 5 },
     filters: { ...subscription.filters },
     status: subscription.status,
     disabled_reason: subscription.disabledReason,

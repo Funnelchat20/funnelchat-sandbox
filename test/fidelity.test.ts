@@ -256,13 +256,13 @@ describe('a tag or a field with a name the account has: the one it has', () => {
 });
 
 describe('add-tags and remove-tags keep the tags', () => {
-  it('200 without a body, the tag stays and contact.tag_added goes out; remove-tags takes it off', async () => {
+  it('200 with counts, the tag stays and contact.tag_added goes out; remove-tags takes it off', async () => {
     const api = await startSandbox();
     const receiver = await startReceiver();
     await subscribe(api, receiver.url, ['contact.tag_added', 'contact.tag_removed']);
     const added = await api.call('POST', '/api/v1/contacts/add-tags', [{ contactId: CONTACT, tag: { id: TAG } }]);
     expect(added.status).toBe(200);
-    expect(added.body).toBeNull();
+    expect(added.body).toEqual({ applied: 1, not_found: [] });
     expect(added.headers.get('x-sandbox-simulated')).toBeNull();
     expect((await api.call('GET', `/api/v1/contacts/${CONTACT}/tags`)).body.data.map((t: { id: string }) => t.id)).toEqual([TAG]);
     // Again: nothing changes and nothing goes out.
@@ -271,7 +271,10 @@ describe('add-tags and remove-tags keep the tags', () => {
     expect(removed.status).toBe(200);
     expect((await api.call('GET', `/api/v1/contacts/${CONTACT}/tags`)).body.data).toEqual([]);
     const [on, off] = await receiver.waitFor(2);
-    expect(on!.json).toMatchObject({ type: 'contact.tag_added', data: { contact: { id: CONTACT }, tag: { id: TAG, name: 'Cliente' }, source: 'manual' } });
+    expect(on!.json).toMatchObject({
+      type: 'contact.tag_added',
+      data: { contact: { id: CONTACT }, tag: { id: TAG, name: 'Cliente' }, source: 'manual' },
+    });
     expect(off!.json).toMatchObject({ type: 'contact.tag_removed', data: { tag: { id: TAG }, source: 'manual' } });
     await new Promise((r) => setTimeout(r, 50));
     expect(receiver.received).toHaveLength(2);

@@ -333,16 +333,25 @@ function applyCustomFieldValues(contact: Contact, values: { field: CustomField; 
  * `POST /contacts/add-tags` and `remove-tags` (conversations `ContactController::addTags()` / `removeTags()`): a list of
  * `{contactId, tag: {id}}`, up to 200. An item whose contact or tag is not of the account (or the contact is outside
  * the key's workspace) is skipped, without an error; a tag the contact already has (or does not have) changes nothing.
- * Each real change emits `contact.tag_added` / `contact.tag_removed` with `source: "manual"`. `200` without a body.
+ * Each real change emits `contact.tag_added` / `contact.tag_removed` with `source: "manual"`. `200` with applied and missing pairs.
  */
-function changeTags(ctx: HandlerContext, action: 'add' | 'remove'): { status: number } {
+function changeTags(ctx: HandlerContext, action: 'add' | 'remove') {
+  let applied = 0;
+  const missing = [];
   const items = Array.isArray(ctx.body) ? (ctx.body as Record<string, unknown>[]) : [];
   for (const item of items) {
     const contact = ctx.app.store.contacts.get(asId(item.contactId));
-    if (!contact || !sees(ctx.workspace, contact.workspaceId)) continue;
+    if (!contact || !sees(ctx.workspace, contact.workspaceId)) {
+      missing.push({ contactId: item.contactId, tagId: (item.tag as Record<string, unknown>)?.id });
+      continue;
+    }
     const tagId = (item.tag as Record<string, unknown> | undefined)?.id;
     const tag = ctx.app.store.tags.get(asId(tagId));
-    if (!tag) continue;
+    if (!tag) {
+      missing.push({ contactId: item.contactId, tagId: (item.tag as Record<string, unknown>)?.id });
+      continue;
+    }
+    applied++;
     if (action === 'add') {
       if (contact.tags.has(tag.id)) continue;
       contact.tags.set(tag.id, new Date());
@@ -355,7 +364,7 @@ function changeTags(ctx: HandlerContext, action: 'add' | 'remove'): { status: nu
       { workspaceId: contact.workspaceId },
     );
   }
-  return { status: 200 };
+  return ok({ applied, not_found: missing });
 }
 
 function conversationFilter(app: SandboxApp, q: Record<string, unknown>): (c: Contact) => boolean {
@@ -455,12 +464,17 @@ export const contactHandlers: HandlerTable = {
 
   'POST /api/v1/contacts/delete': (ctx) => {
     const b = body(ctx);
-    const ids = b.all === true ? [...ctx.app.store.contacts.keys()] : idList(b.contactIds);
-    for (const id of ids) {
+    const ids =
+      b.all === true ? [...ctx.app.store.contacts.values()].filter((c) => sees(ctx.workspace, c.workspaceId)).map((c) => c.id) : idList(b.contactIds);
+    const requested = [...new Set(ids)];
+    const missing = requested.filter((id) => !ctx.app.store.contacts.has(id) || !sees(ctx.workspace, ctx.app.store.contacts.get(id)!.workspaceId));
+    const absent = new Set(missing);
+    for (const id of requested) {
+      if (absent.has(id)) continue;
       ctx.app.store.contacts.delete(id);
       for (const [mid, m] of ctx.app.store.messages) if (m.contactId === id) ctx.app.store.messages.delete(mid);
     }
-    return ok({});
+    return ok({ deleted: requested.length - missing.length, not_found: missing });
   },
 
   'GET /api/v1/contacts/{contact}/tags': (ctx) => {
@@ -619,11 +633,15 @@ export const contactHandlers: HandlerTable = {
     return ok(tagResource(ctx.app.store, tag));
   },
   'POST /api/v1/tags/delete': (ctx) => {
-    for (const id of idList(body(ctx).tagIds)) {
+    const requested = [...new Set(idList(body(ctx).tagIds))];
+    const missing = requested.filter((id) => !ctx.app.store.tags.has(id));
+    const absent = new Set(missing);
+    for (const id of requested) {
+      if (absent.has(id)) continue;
       ctx.app.store.tags.delete(id);
       for (const c of ctx.app.store.contacts.values()) c.tags.delete(id);
     }
-    return ok({});
+    return ok({ deleted: requested.length - missing.length, not_found: missing });
   },
   'GET /api/v1/tags/{tag}/contacts': (ctx) => {
     const tag = getTag(ctx);
@@ -663,11 +681,15 @@ export const contactHandlers: HandlerTable = {
     return ok(customFieldResource(ctx.app.store, field));
   },
   'POST /api/v1/custom-fields/delete': (ctx) => {
-    for (const id of idList(body(ctx).customFieldIds)) {
+    const requested = [...new Set(idList(body(ctx).customFieldIds))];
+    const missing = requested.filter((id) => !ctx.app.store.customFields.has(id));
+    const absent = new Set(missing);
+    for (const id of requested) {
+      if (absent.has(id)) continue;
       ctx.app.store.customFields.delete(id);
       for (const c of ctx.app.store.contacts.values()) c.customFields.delete(id);
     }
-    return ok({});
+    return ok({ deleted: requested.length - missing.length, not_found: missing });
   },
 };
 

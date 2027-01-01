@@ -208,7 +208,7 @@ function inboundMessage(app: SandboxApp, req: SandboxRequest): SandboxResponse {
   const event = app.webhooks.emit(
     'message.received',
     {
-      message: { id: message.id, type, text, media: file && type !== 'text' ? { file } : null },
+      message: { id: message.id, type, text, origin_name: 'contact', origin_detail: null, media: file && type !== 'text' ? { file } : null },
       contact: eventContact(contact),
       receiver: { phone: toE164(device.number) },
       // The number that received the message (conversations v1.18.10 `MessageReceivedPayload`).

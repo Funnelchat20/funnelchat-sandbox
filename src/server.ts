@@ -169,6 +169,15 @@ export function createSandbox(options: CreateSandboxOptions = {}): Sandbox {
       const route = `${op.method.toUpperCase()} ${op.path}`;
       if (simulationOf(route, config.groupActions) === 'closed') throw routeNotAvailable();
       requestBody = parseBody(await readBody(req), headers['content-type']);
+      // A device template request without creation fields synchronizes the existing templates.
+      if (
+        route === 'POST /api/v1/devices/{device}/templates' &&
+        requestBody !== null &&
+        typeof requestBody === 'object' &&
+        !Array.isArray(requestBody) &&
+        !Object.keys(requestBody).length
+      )
+        requestBody = undefined;
       const validation = validateRequest(op.operation, match.params, parseQuery(url.searchParams), requestBody, requestBodySchema(op.operation));
       if (!validation.ok) {
         if (validation.kind === 'not_found') throw notFound();

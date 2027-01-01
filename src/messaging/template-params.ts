@@ -13,8 +13,8 @@ export interface TemplateParams {
 }
 
 /** `{{n}}` with n from 1: `{{10}}` is not `{{1}}`, and `{{0}}` is not a variable. */
-const PLACEHOLDER = /\{\{([1-9]\d*)\}\}/g;
-const PLACEHOLDER_ITEM = /^\{\{([1-9]\d*)\}\}$/;
+const PLACEHOLDER = /\{\{([1-9]\d*|[a-z_][a-z0-9_]*)\}\}/g;
+const PLACEHOLDER_ITEM = /^\{\{([1-9]\d*|[a-z_][a-z0-9_]*)\}\}$/;
 
 /** The variables of a text, without repeating, in numeric order: `["1", "2", "10"]`. */
 export function placeholderKeys(text: string): string[] {
@@ -95,7 +95,7 @@ export function templateParamsErrors(bodyText: unknown, rawParams: unknown): Fie
 
 /** `file` is `required_unless:type,text` (`StoreMessageTemplateRequest`, `UpdateMessageTemplateRequest`). */
 export function templateFileErrors(type: unknown, file: unknown): FieldErrors {
-  if (type === 'text') return {};
+  if (type === 'text' || type === 'default' || type === 'location') return {};
   if (typeof file === 'string' && file.trim() !== '') return {};
   return { file: ['El campo file es requerido a menos que type esté en text.'] };
 }

@@ -1,3 +1,5 @@
+import type { PhoneState } from '../handlers/whatsapp.js';
+import type { Broadcast } from '../handlers/broadcasts.js';
 /**
  * The in-memory state of the sandbox: one account, its workspaces (one, the default, unless you create more), its two
  * example numbers, and what a real integration touches (numbers and sign-up links, contacts, conversations and
@@ -127,6 +129,13 @@ export interface Contact {
 }
 
 export interface Message {
+  content?: string;
+  editedAt?: Date;
+  deletedAt?: Date;
+  deletedScope?: string;
+  pinUntil?: number;
+  channel?: string;
+  to?: string | null;
   id: string;
   contactId: string;
   deviceId: string | null;
@@ -220,6 +229,8 @@ export interface GroupAction {
 export type TemplateStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'PAUSED' | 'DISABLED';
 
 export interface Template {
+  carousel?: unknown;
+  parameterFormat?: string;
   id: string;
   /** The workspace it belongs to; `null` counts as the default one. */
   workspaceId: number | null;
@@ -394,6 +405,8 @@ export const EXAMPLE_ID = {
 } as const;
 
 export class Store {
+  phones = new Map<string, PhoneState>();
+  broadcasts = new Map<string, Broadcast>();
   workspaces = new Map<number, Workspace>();
   /**
    * The sandbox keys minted for a workspace (`POST /_sandbox/workspaces`, `/_sandbox/keys`), with their permissions

@@ -208,6 +208,8 @@ export function checkSend(app: SandboxApp, check: SendCheck, now = Date.now()): 
   const { store, config } = app;
   const { device, contact } = check;
 
+  if (store.phones.get(device.id)?.blocked.has(contact.id))
+    return new ApiError(422, 'recipient_blocked', 'El contacto está bloqueado en este número.');
   if (!device.connected) return rejection('device_unavailable');
   if (!bodyIdentifiesContact(contact, check.phone, check.whatsappId)) return rejection('recipient_mismatch');
   if (!isIndividual(recipientIdentity(contact))) return rejection('recipient_unsupported');
