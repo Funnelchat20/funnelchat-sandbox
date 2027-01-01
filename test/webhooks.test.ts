@@ -91,7 +91,7 @@ describe('subscriptions', () => {
     const subscribable = (spec.components as any).schemas.StoreWebhookSubscriptionRequest.properties.events.items.enum;
     const types = res.body.data.map((e: { type: string }) => e.type);
     expect(types).toEqual([...subscribable, 'webhook.test']);
-    expect(res.body.meta).toMatchObject({ total: 56, active: 56, envelope_version: 'v1', signature_header: 'X-Funnelchat-Signature' });
+    expect(res.body.meta).toMatchObject({ total: 57, active: 57, envelope_version: 'v1', signature_header: 'X-Funnelchat-Signature' });
     expect(types).toEqual(expect.arrayContaining(['contact.updated', 'message.reaction_failed']));
     for (const gone of ['ai_quota.low_balance', 'ai_quota.topup_succeeded', 'ai_quota.topup_failed', 'billing.plan_blocked', 'subscription.expiring']) {
       expect(types).not.toContain(gone);

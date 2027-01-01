@@ -91,7 +91,10 @@ function state(app: SandboxApp): Record<string, unknown> {
   const { store, config } = app;
   return {
     workspaces: [...store.workspaces.values()].map((w) => workspaceView(store, w)),
-    devices: [...store.devices.values()].map((d) => ({ ...deviceResource(d), workspace_id: d.workspaceId ?? store.defaultWorkspace.id })),
+    devices: [...store.devices.values()].map((d) => ({
+      ...deviceResource(d), workspace_id: d.workspaceId ?? store.defaultWorkspace.id,
+      ...(d.kind === 'qr' ? { proxy_enabled: d.proxyEnabled ?? false, privacy: d.privacy ?? {} } : {}),
+    })),
     numbers: numbersState(app),
     // Never the tokens: they are only in the `url` of the create answer.
     connect_links: [...store.connectLinks.values()].map((link) => connectLinkResource(refreshLink(link))),

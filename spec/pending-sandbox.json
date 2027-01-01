@@ -417,6 +417,10 @@
       "label": "Cambio del límite de mensajes",
       "is_critical": true
     },
+    "device.proxy_failed": {
+      "is_critical": false,
+      "label": "Falló el proxy del número"
+    },
     "device.display_name_reviewed": {
       "label": "Nombre visible revisado",
       "is_critical": false

@@ -28,7 +28,7 @@ import { asId } from '../util.js';
  */
 export const QR_EXPIRES_IN = 5;
 
-export function deviceOf(ctx: HandlerContext, id: unknown): Device {
+export function deviceOf(ctx: Pick<HandlerContext, 'app' | 'workspace'>, id: unknown): Device {
   const device = ctx.app.store.devices.get(asId(id));
   // accounts `bootstrap/app.php`: the `404 not_found` of a model, its message in English.
   if (!device) throw new ApiError(404, 'not_found', 'Object not found');

@@ -318,6 +318,15 @@ Every session starts with this:
 
 The official number has no groups (the sandbox account is not in the official groups beta); the QR one does, and has no templates. `health` is `null` on the QR number.
 
+**Device settings** use only local data. Use `GET /api/v1/devices/{device}` for the number, alias, image, business flag, connection and capabilities. There is no separate `/info`.
+
+- On a connected QR number, `POST …/phone-check` accepts 1–500 phones. Odd final digits simulate WhatsApp accounts. The limit per number is 30 calls or 2,000 phones per minute.
+- On a disconnected QR number, `POST …/pairing-code` returns a fictional code. Simulate completing the link with `POST /_sandbox/devices/{id}/connect` within 120 seconds to use the submitted phone.
+- Read or change the QR name and about text with `GET` or `PUT …/profile`. The sandbox keeps photos read-only even where the portal documents uploads. Both number types support `GET` and `PATCH …/business-profile`. QR numbers simulate WhatsApp Business and offer `GET …/business-profile/categories`.
+- Use `PUT …/privacy` on QR and read exclusions with `GET …/privacy/disallowed-contacts?setting=about`. There is no public privacy read. Inspect settings and the proxy flag in `/_sandbox/state`.
+- `PUT` and `DELETE …/proxy` simulate a QR proxy without contacting it. Trigger a signed failure with `POST /_sandbox/events/device.proxy_failed`.
+- `POST /api/v1/devices/delete` takes only `device_ids` (1–50). Check both `deleted` and `failed`. Reset the session with `POST /_sandbox/reset`.
+
 **Polls and events** (`/message/poll`, `/message/event`) are closed to API keys in production (`403 route_not_available`) and the published spec does not carry them, so here they are not routes: `404 route_not_found`.
 
 **Everything else** in the spec (broadcasts, flows, kanban boards, contact notes, the rest of groups, campaigns, alerts, the account…) answers **shape only**: see [With state or shape only](#with-state-or-shape-only).
@@ -384,7 +393,7 @@ curl -si -X POST http://localhost:4010/api/v1/kanban-settings -H "Authorization:
 
 ```bash
 curl -s http://localhost:4010/_sandbox/operations | jq '.meta'
-# {"total": 260, "stateful": 90, "shape_only": 170, "closed": 0}
+# {"total": 272, "stateful": 102, "shape_only": 170, "closed": 0}
 curl -s http://localhost:4010/_sandbox/operations | jq -r '.data[] | select(.simulated == "shape-only") | "\(.method) \(.path)"'
 ```
 
@@ -653,7 +662,7 @@ You subscribe with the same routes the SDKs and the n8n trigger use (the unified
 | `DELETE /api/v1/webhooks/{id}` | Deletes it (`204`). |
 | `POST /api/v1/webhooks/{id}/test` | Sends a signed `webhook.test` now and answers `{succeeded, response_status, error, duration_ms, delivery_id}`. |
 | `GET /api/v1/webhooks/{id}/deliveries` | The history: one record per attempt, newest first. |
-| `GET /api/v1/webhooks/events` | The event catalog of the spec: the 55 types of the `events` enum of `POST /api/v1/webhooks` and `webhook.test` (not subscribable), all `active`, each with `area`, `status`, `is_critical`, `label`, `description`, `subscribable` and `example`. |
+| `GET /api/v1/webhooks/events` | The event catalog of the spec: the 56 types of the `events` enum of `POST /api/v1/webhooks` and `webhook.test` (not subscribable), all `active`, each with `area`, `status`, `is_critical`, `label`, `description`, `subscribable` and `example`. |
 
 **Each delivery** is a `POST` with the portal's envelope and these headers:
 
@@ -808,7 +817,7 @@ And at `http://localhost:4010/_sandbox` you see each request and each delivery w
 
 ## Pending of the spec
 
-The spec (`spec/funnelchat.json`) is the one the portal publishes (built at the portal's 5c9ed62, 27-11, from the snapshots of the three domains): only the operations and events the portal shows. **The sandbox offers only that:** a layer corrects shapes where the spec says otherwise than production answers, but never adds an operation or an event (the generator refuses it and says so). The corrections are in two layers, which the next regeneration drops on its own once the spec carries them:
+The spec (`spec/funnelchat.json`) combines the portal snapshot at 5c9ed62 with the device operations published on January 1: only the operations and events the portal shows. **The sandbox offers only that:** a layer corrects shapes where the spec says otherwise than production answers, but never adds an operation or an event (the generator refuses it and says so). The corrections are in two layers, which the next regeneration drops on its own once the spec carries them:
 
 - `spec/pending.json`: the pending layer of the Node SDK (`funnelchat-node` @ `bde8679`), with the corrections of 13-11 made here ahead of the SDK (`answers[].label` of `whatsapp_form.completed` is always a string, `message.type` of `message.received` accepts types the spec does not list yet) and, on 18-11, without what the spec of that day already carries (the response patches, and the billing and `group_participant.*` events). What is left, guarded by JSON Pointer conditions: the shapes of the number, group, form and message events.
 - `spec/pending-sandbox.json`: what the sandbox corrects on top of it, with its sources inside.
@@ -859,7 +868,7 @@ What it does:
 
 **A handler whose operation is not in the spec is not reached:** the route answers `404 route_not_found`, like a route the API does not have. After a regeneration, `GET /_sandbox/operations` says what has state and what answers [shape only](#with-state-or-shape-only).
 
-**The current spec** is the one the portal publishes since its deploy of 27-11, built at 5c9ed62 (sha256 `b98c53bd7dc167cfc77fbd15bb4334d98f2361d56b3edf3e03949ad723135b47`), with the common error format of the API: 210 paths, 260 operations and 58 events (56 types: the 55 of the `events` enum and `webhook.test`, which the three areas document), in 30 groups. The detail is in `spec/procedencia.json`.
+**The current spec** has 219 paths, 272 operations and 59 webhook definitions (56 subscribable types plus `webhook.test`). The January 1 update adds only the 12 device operations and `device.proxy_failed` to the November 27 snapshot. See `spec/procedencia.json` for both sources.
 
 ## Development
 

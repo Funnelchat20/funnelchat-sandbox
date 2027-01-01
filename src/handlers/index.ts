@@ -5,6 +5,7 @@
 import type { HandlerTable } from '../http/context.js';
 import { connectLinkHandlers } from './connect-links.js';
 import { contactHandlers } from './contacts.js';
+import { deviceSettingsHandlers } from './device-settings.js';
 import { deviceHandlers } from './devices.js';
 import { formHandlers } from './forms.js';
 import { GATE_CLOSED, gateHandlers } from './gate.js';
@@ -18,6 +19,7 @@ export const handlers: HandlerTable = {
   ...messageHandlers,
   ...readTypingHandlers,
   ...deviceHandlers,
+  ...deviceSettingsHandlers,
   ...connectLinkHandlers,
   ...formHandlers,
   ...groupHandlers,
