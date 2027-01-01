@@ -54956,6 +54956,171 @@
     "x-fc-domain": "accounts"
    }
   },
+  "/api/v1/devices/delete": {
+   "post": {
+    "operationId": "device.bulkDelete",
+    "description": "> ⚠️ **No se puede deshacer:** cada número borrado libera su lugar y pierde la conexión. Confirma los ids antes de enviar el lote y revisa deleted y failed antes de reintentar.\n\n**Permiso requerido:** **Números de WhatsApp → Crear, conectar y borrar**\n\nAmbos. Borra hasta 50 números en una sola llamada (por QR y oficiales). Irreversible: cada número pasa por el mismo borrado que `DELETE /devices/{device}`, libera su lugar y emite `device.deleted`.\nAcepta solo `device_ids` (de 1 a 50 ids `dev_…`); no acepta `all` ni otros campos (`422 validation_failed`).\nUn id ajeno, inexistente o sin permiso sale en `failed` como `not_found`, sin distinguirse entre sí; un conflicto (`operation_in_progress`) sale con su código y el lote sigue. Si se acaba el tiempo del pedido, los que faltan salen como `not_attempted` para reintentar.",
+    "summary": "Borrar varios números por id",
+    "tags": [
+     "Números"
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/BulkDeleteDevicesRequest"
+       },
+       "examples": {
+        "lote": {
+         "value": {
+          "device_ids": [
+           "dev_Ac7Ku7iIZDXJTjdCu0UB1mX",
+           "dev_AAw80QSHUzB7Htsz5Hrdf7e"
+          ]
+         },
+         "summary": "Dos números"
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Resultado por id: los borrados en `deleted` y los que no se borraron en `failed`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/BulkDeleteDevicesResponse"
+        },
+        "examples": {
+         "parcial": {
+          "value": {
+           "deleted": [
+            "dev_Ac7Ku7iIZDXJTjdCu0UB1mX"
+           ],
+           "failed": [
+            {
+             "id": "dev_AAw80QSHUzB7Htsz5Hrdf7e",
+             "error": "not_found"
+            }
+           ]
+          },
+          "summary": "Uno borrado y uno inexistente"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "402": {
+      "$ref": "#/components/responses/PaymentRequired"
+     },
+     "403": {
+      "description": "La clave no tiene el permiso **Números de WhatsApp → Crear, conectar y borrar** (`permission_denied`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Más de 50 ids (`too_many_ids`), falta `device_ids`, lista vacía, id inválido o campo desconocido como `all` (`validation_failed`). No se borra nada.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "demasiados": {
+          "value": {
+           "error": "too_many_ids",
+           "message": "Se pueden borrar hasta 50 números por llamada.",
+           "next_step": "Máximo 50 por llamada.",
+           "errors": {
+            "device_ids": [
+             "Se pueden borrar hasta 50 números por llamada."
+            ]
+           }
+          },
+          "summary": "Más de 50 ids"
+         },
+         "campo_desconocido": {
+          "value": {
+           "error": "validation_failed",
+           "message": "Este campo no está permitido en esta operación.",
+           "errors": {
+            "all": [
+             "Este campo no está permitido en esta operación."
+            ]
+           }
+          },
+          "summary": "Campo desconocido (all)"
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     }
+    },
+    "x-fc-access": "write",
+    "x-fc-permission": "accounts:operate",
+    "x-fc-destructive": true,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "*"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   }
+  },
   "/api/v1/devices/{device}": {
    "get": {
     "operationId": "device.show",
@@ -56914,6 +57079,744 @@
     "x-fc-domain": "accounts"
    }
   },
+  "/api/v1/devices/{device}/business-profile": {
+   "get": {
+    "operationId": "deviceBusinessProfile.show",
+    "description": "**Permiso requerido:** **Números de WhatsApp → Ver**\n\nAmbos (oficial y QR). El perfil de WhatsApp Business del número: lo que falta llega `null` o `[]`.\n`profile_picture_url` es temporal: no la guardes. `editable_fields` dice qué se puede cambiar por la API. Un QR\ntrae además `hours` (horario de atención) y, si `editable_fields` indica campos editables, puedes cambiarlos con `PATCH`.",
+    "summary": "Ver el perfil comercial",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "The device ID",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "El perfil y si puedes cambiarlo (`can_edit`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeviceBusinessProfileResource"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "409": {
+      "description": "El número no tiene sesión de WhatsApp.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "message": {
+           "type": "string"
+          },
+          "error": {
+           "type": "string",
+           "const": "device_not_connected"
+          }
+         },
+         "required": [
+          "message",
+          "error"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Meta rechazó la consulta (`meta_message`, `meta_code`).\n\nEl proveedor del número no está soportado.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "meta_request_failed"
+            },
+            "message": {
+             "type": "string"
+            },
+            "meta_message": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "meta_code": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "error",
+            "message",
+            "meta_message",
+            "meta_code"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "provider_unsupported"
+            },
+            "message": {
+             "type": "string"
+            },
+            "fields": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "error",
+            "message",
+            "fields"
+           ]
+          }
+         ]
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "502": {
+      "description": "Meta no respondió bien: reintenta.\n\nEl proveedor del número QR no respondió.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "meta_unavailable"
+            },
+            "message": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "error",
+            "message"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "provider_unavailable"
+            },
+            "message": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "error",
+            "message"
+           ]
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "read",
+    "x-fc-permission": "accounts:read",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "*"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     },
+     {
+      "per_minute": 30,
+      "scope": "device"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   },
+   "patch": {
+    "operationId": "deviceBusinessProfile.update",
+    "description": "**Permiso requerido:** **Números de WhatsApp → Editar**\n\nAmbos (oficial y QR con WhatsApp Business). Manda solo los campos que cambian, al menos uno. Número oficial (Meta): `about`,\n`address`, `description`, `email`, `websites` y `vertical`; `name`, `categories` y `hours` responden\n`422 provider_unsupported`. Número por QR compatible con la app WhatsApp Business: `description`, `email`, `address`,\n`websites` (hasta 2, `https`), `categories` (ids de `GET /devices/{device}/business-profile/categories`) y\n`hours`; `about`, `vertical` y `name` responden `422 provider_unsupported`. No todos los números por QR admiten la edición.\nSi el tuyo no la admite, responde `422 provider_unsupported`. Si la admite pero no usa WhatsApp Business,\nresponde `422 business_profile_unavailable`. Si `profile`\nllega `null`, el cambio se hizo: vuelve a leerlo. En un QR cada campo se manda por separado: si responde `502`,\nalguno pudo quedar cambiado; repetir el mismo pedido es seguro.",
+    "summary": "Editar el perfil comercial",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "The device ID",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateDeviceBusinessProfileRequest"
+       },
+       "examples": {
+        "oficial": {
+         "summary": "Oficial",
+         "value": {
+          "about": "Atención de 9 a 18",
+          "websites": [
+           "https://ejemplo.com"
+          ]
+         }
+        },
+        "qr": {
+         "summary": "QR con WhatsApp Business",
+         "value": {
+          "description": "Ropa deportiva con envíos a todo el país.",
+          "email": "hola@ejemplo.com",
+          "address": "Calle 100 # 10-20, Bogotá",
+          "websites": [
+           "https://ejemplo.com"
+          ],
+          "categories": [
+           "629412378414563"
+          ],
+          "hours": {
+           "timezone": "America/Bogota",
+           "mode": "specific_hours",
+           "days": [
+            {
+             "day": "monday",
+             "open": "09:00",
+             "close": "18:00"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "El perfil con los cambios.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeviceBusinessProfileUpdateResource"
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "409": {
+      "description": "El número no tiene sesión de WhatsApp.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "message": {
+           "type": "string"
+          },
+          "error": {
+           "type": "string",
+           "const": "device_not_connected"
+          }
+         },
+         "required": [
+          "message",
+          "error"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Cuerpo inválido (`errors`), campos que no aplican a este tipo de número (`provider_unsupported`, con `fields`), un QR que no usa WhatsApp Business (`business_profile_unavailable`, con `next_step`) o Meta lo rechazó (`meta_request_failed`, con `meta_code`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "message": {
+             "type": "string"
+            },
+            "errors": {
+             "type": "object",
+             "additionalProperties": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "required": [
+            "message",
+            "errors"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "provider_unsupported"
+            },
+            "message": {
+             "type": "string"
+            },
+            "fields": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "error",
+            "message",
+            "fields"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "meta_request_failed"
+            },
+            "message": {
+             "type": "string"
+            },
+            "meta_message": {
+             "type": [
+              "string",
+              "null"
+             ]
+            },
+            "meta_code": {
+             "type": [
+              "integer",
+              "null"
+             ]
+            }
+           },
+           "required": [
+            "error",
+            "message",
+            "meta_message",
+            "meta_code"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "business_profile_unavailable"
+            },
+            "message": {
+             "type": "string"
+            },
+            "next_step": {
+             "type": "string",
+             "description": "Qué puedes hacer"
+            }
+           },
+           "required": [
+            "error",
+            "message",
+            "next_step"
+           ]
+          }
+         ]
+        },
+        "examples": {
+         "qr_sin_business": {
+          "value": {
+           "error": "business_profile_unavailable",
+           "message": "Este número por QR no usa la app WhatsApp Business.",
+           "next_step": "Conéctalo con WhatsApp Business o usa un número oficial."
+          },
+          "summary": "QR sin WhatsApp Business"
+         },
+         "hours_oficial": {
+          "summary": "hours en un oficial",
+          "value": {
+           "error": "provider_unsupported",
+           "message": "hours no está disponible en este tipo de número: los números oficiales no tienen horario de atención por la API.",
+           "fields": [
+            "hours"
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "502": {
+      "description": "Meta (`meta_unavailable`) o el proveedor del QR (`provider_unavailable`) no respondió bien: reintenta.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "meta_unavailable"
+            },
+            "message": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "error",
+            "message"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "provider_unavailable"
+            },
+            "message": {
+             "type": "string"
+            }
+           },
+           "required": [
+            "error",
+            "message"
+           ]
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "write",
+    "x-fc-permission": "accounts:write",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "whatsapp_official",
+     "whatsapp_qr"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     },
+     {
+      "per_minute": 10,
+      "scope": "device"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   }
+  },
+  "/api/v1/devices/{device}/business-profile/categories": {
+   "get": {
+    "operationId": "deviceBusinessProfile.categories",
+    "description": "**Permiso requerido:** **Números de WhatsApp → Ver**\n\nSolo QR. Las categorías que admite el perfil de WhatsApp Business del número, con su `id` estable: es el que\nva en `categories` de `PATCH /devices/{device}/business-profile` (de 1 a 3). `query` filtra por texto (hasta\n100 caracteres). Un número oficial (Meta) o un número por QR incompatible responde `422 provider_unsupported`.\nSi el número por QR es compatible pero no usa la app WhatsApp Business, responde `422 business_profile_unavailable`. No pagina:\nes un catálogo.",
+    "summary": "Buscar categorías comerciales",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "The device ID",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     },
+     {
+      "name": "query",
+      "in": "query",
+      "required": false,
+      "description": "Texto a buscar, por ejemplo `moda`",
+      "schema": {
+       "type": "string",
+       "maxLength": 100
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Las categorías que encontró el proveedor.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeviceBusinessCategoriesResource"
+        },
+        "examples": {
+         "moda": {
+          "summary": "query=moda",
+          "value": {
+           "data": [
+            {
+             "id": "629412378414563",
+             "label": "APPAREL",
+             "name": "Ropa y accesorios"
+            },
+            {
+             "id": "181532175202475",
+             "label": "KIDS_APPAREL",
+             "name": "Ropa para niños"
+            }
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "409": {
+      "description": "El número no tiene sesión de WhatsApp.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "message": {
+           "type": "string"
+          },
+          "error": {
+           "type": "string",
+           "const": "device_not_connected"
+          }
+         },
+         "required": [
+          "message",
+          "error"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "El número es oficial o su proveedor no tiene perfil comercial (`provider_unsupported`, con `fields`), el QR no usa WhatsApp Business (`business_profile_unavailable`, con `next_step`) o `query` pasa de 100 caracteres (`errors`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "anyOf": [
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "provider_unsupported"
+            },
+            "message": {
+             "type": "string"
+            },
+            "fields": {
+             "type": "array",
+             "items": {
+              "type": "string"
+             }
+            }
+           },
+           "required": [
+            "error",
+            "message",
+            "fields"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "error": {
+             "type": "string",
+             "const": "business_profile_unavailable"
+            },
+            "message": {
+             "type": "string"
+            },
+            "next_step": {
+             "type": "string",
+             "description": "Qué puedes hacer"
+            }
+           },
+           "required": [
+            "error",
+            "message",
+            "next_step"
+           ]
+          },
+          {
+           "type": "object",
+           "properties": {
+            "message": {
+             "type": "string"
+            },
+            "errors": {
+             "type": "object",
+             "additionalProperties": {
+              "type": "array",
+              "items": {
+               "type": "string"
+              }
+             }
+            }
+           },
+           "required": [
+            "message",
+            "errors"
+           ]
+          }
+         ]
+        },
+        "examples": {
+         "qr_sin_business": {
+          "value": {
+           "error": "business_profile_unavailable",
+           "message": "Este número por QR no usa la app WhatsApp Business.",
+           "next_step": "Conéctalo con WhatsApp Business o usa un número oficial."
+          },
+          "summary": "QR sin WhatsApp Business"
+         },
+         "oficial": {
+          "summary": "Número oficial",
+          "value": {
+           "error": "provider_unsupported",
+           "message": "Los números oficiales no tienen categorías por la API: su rubro es vertical en PATCH devices/{device}/business-profile.",
+           "fields": [
+            "categories"
+           ]
+          }
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "502": {
+      "description": "El proveedor del QR no respondió (`provider_unavailable`): reintenta.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string",
+           "const": "provider_unavailable"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "read",
+    "x-fc-permission": "accounts:read",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "whatsapp_qr"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     },
+     {
+      "per_minute": 30,
+      "scope": "device"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   }
+  },
   "/api/v1/devices/{device}/connection-history": {
    "get": {
     "operationId": "deviceConnectionEvent.index",
@@ -58230,6 +59133,1762 @@
      }
     ],
     "x-fc-proposito": "Úsalo para mostrar en tu sistema el código QR de un número por QR y saber cuándo quedó conectado: devuelve la imagen, si ya está conectado y en cuántos segundos volver a pedirlo.",
+    "x-fc-domain": "accounts"
+   }
+  },
+  "/api/v1/devices/{device}/pairing-code": {
+   "post": {
+    "operationId": "deviceProvisioning.pairingCode",
+    "description": "**Permiso requerido:** **Números de WhatsApp → Crear, conectar y borrar**\n\nSolo QR. El código para conectar un número por QR sin escanear: en el celular, WhatsApp →\nDispositivos vinculados → Vincular con el número de teléfono, y ahí se escribe el código. Crea antes el\nnúmero con `POST /devices`. `phone` es el teléfono que se conecta: código de país y número, solo dígitos\n(8 a 15), sin `+`; sin el país se rechaza, nunca se adivina. No conecta nada por sí solo: cuando la persona\nescribe el código llega `device.connected`. Si no se usó en `expires_in_seconds` (hoy **120**), pide otro.\nDa el control del número: no lo guardes ni lo reenvíes. Un número oficial responde `422 provider_unsupported`.",
+    "summary": "Pedir un código de vinculación",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "Id del número (`dev_…`)",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PairingCodeRequest"
+       },
+       "examples": {
+        "telefono": {
+         "value": {
+          "phone": "5491155550001"
+         },
+         "summary": "Teléfono con código de país",
+         "description": "Argentina (54) y el número, sin `+` ni espacios."
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "El código para escribir en el celular.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PairingCodeResource"
+        },
+        "examples": {
+         "codigo": {
+          "value": {
+           "code": "ABCD-EFGH",
+           "expires_in_seconds": 120,
+           "device_id": "dev_Ac7Ku7iIZDXJTjdCu0UB1mX"
+          },
+          "summary": "Código listo"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "402": {
+      "$ref": "#/components/responses/PaymentRequired"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "409": {
+      "description": "El número no tiene sesión (`device_not_connected`), está desactivado (`device_inactive`), hubo demasiados intentos hoy (`provisioning_quota_exceeded`) u otra operación está en curso (`operation_in_progress`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "El número es oficial (`provider_unsupported`), ya está conectado (`device_already_connected`), WhatsApp pidió una llave de acceso (`passkey_required`: conéctalo por QR) o el teléfono no es válido (`validation_failed`, con `errors.phone`). Todos traen `next_step` menos `validation_failed`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string",
+           "description": "Qué puedes hacer"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "oficial": {
+          "value": {
+           "error": "provider_unsupported",
+           "message": "Esta acción no está disponible para este tipo de número.",
+           "next_step": "Los números oficiales se conectan con el alta de Meta."
+          },
+          "summary": "Número oficial"
+         },
+         "conectado": {
+          "value": {
+           "error": "device_already_connected",
+           "message": "Este número ya está conectado.",
+           "next_step": "Ese número ya está conectado: no hace falta pedir un código."
+          },
+          "summary": "Ya conectado"
+         },
+         "passkey": {
+          "value": {
+           "error": "passkey_required",
+           "message": "WhatsApp pidió una llave de acceso (passkey) para este número.",
+           "next_step": "Conéctalo por QR: pide el QR con GET /devices/{device}/qr."
+          },
+          "summary": "WhatsApp pidió una passkey"
+         },
+         "telefono": {
+          "value": {
+           "error": "validation_failed",
+           "message": "El teléfono va con el código de país y el número, solo dígitos (de 8 a 15), sin +.",
+           "errors": {
+            "phone": [
+             "El teléfono va con el código de país y el número, solo dígitos (de 8 a 15), sin +."
+            ]
+           }
+          },
+          "summary": "Teléfono inválido"
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "Pasaste el límite (10 por minuto por clave) o WhatsApp pidió esperar (`rate_limited`): espera `Retry-After`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string",
+           "description": "Qué puedes hacer"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "description": "Segundos que esperar antes de reintentar",
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "WhatsApp no respondió (`provider_error`): reintenta.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "write",
+    "x-fc-permission": "accounts:operate",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "whatsapp_qr"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 10,
+      "scope": "key"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   }
+  },
+  "/api/v1/devices/{device}/phone-check": {
+   "post": {
+    "operationId": "device.phoneCheck",
+    "description": "**Permiso requerido:** **Contactos y conversaciones → Ver**\n\nSolo QR. Dice cuáles teléfonos de una lista tienen WhatsApp, sin escribirles: por ejemplo, para validar un\nformulario. No crea contactos ni guarda nada. `phones` lleva de 1 a 500 teléfonos, cada uno con código de país y\nnúmero, solo dígitos (8 a 15), sin `+`; sin el país se rechaza, nunca se adivina. La respuesta trae una fila por\nteléfono, en el orden del pedido (un repetido sale dos veces y se consulta una), y `meta` con los conteos.\n`whatsapp_id` es `<phone>@c.us` si el teléfono tiene WhatsApp y `null` si no. El número tiene que estar conectado.\nLímite por número, compartido por tus claves y el panel: **30** llamadas y **2000** teléfonos por minuto. No la\nuses antes de cada envío: el envío ya valida el teléfono. Un número oficial responde `422 provider_unsupported`.",
+    "summary": "Verificar teléfonos en WhatsApp",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "Id del número (`dev_…`)",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PhoneCheckRequest"
+       },
+       "examples": {
+        "telefonos": {
+         "value": {
+          "phones": [
+           "5491155550001",
+           "5491155550002",
+           "573001112233"
+          ]
+         },
+         "summary": "Tres teléfonos con código de país",
+         "description": "Argentina (54) y Colombia (57), sin `+` ni espacios."
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Una fila por teléfono, en el orden del pedido.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/PhoneCheckResource"
+        },
+        "examples": {
+         "resultado": {
+          "value": {
+           "data": [
+            {
+             "input": "5491155550001",
+             "phone": "5491155550001",
+             "exists": true,
+             "whatsapp_id": "5491155550001@c.us"
+            },
+            {
+             "input": "5491155550002",
+             "phone": "5491155550002",
+             "exists": false,
+             "whatsapp_id": null
+            },
+            {
+             "input": "573001112233",
+             "phone": "573001112233",
+             "exists": true,
+             "whatsapp_id": "573001112233@c.us"
+            }
+           ],
+           "meta": {
+            "checked": 3,
+            "exists": 2,
+            "not_exists": 1
+           }
+          },
+          "summary": "Dos con WhatsApp y uno sin"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "402": {
+      "$ref": "#/components/responses/PaymentRequired"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "422": {
+      "description": "El número es oficial (`provider_unsupported`), la lista pasa de 500 (`too_many_phones`: pártela) o un teléfono no es válido (`validation_failed`, con `errors.phones.N`, N desde 0; `errors.phones` si falta la lista, está vacía o no es una lista). `provider_unsupported` y `too_many_phones` traen `next_step`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string",
+           "description": "Qué puedes hacer"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "oficial": {
+          "value": {
+           "error": "provider_unsupported",
+           "message": "Esta acción no está disponible para este tipo de número.",
+           "next_step": "Los números oficiales no pueden hacer esta consulta. Usa un número por QR o manda el mensaje directamente."
+          },
+          "summary": "Número oficial"
+         },
+         "demasiados": {
+          "value": {
+           "error": "too_many_phones",
+           "message": "Se pueden consultar como mucho 500 teléfonos por llamada.",
+           "next_step": "Parte la lista en llamadas de 500 teléfonos o menos."
+          },
+          "summary": "Más de 500 teléfonos"
+         },
+         "telefono": {
+          "value": {
+           "error": "validation_failed",
+           "message": "El teléfono va con el código de país y el número, solo dígitos (de 8 a 15), sin +.",
+           "errors": {
+            "phones.1": [
+             "El teléfono va con el código de país y el número, solo dígitos (de 8 a 15), sin +."
+            ]
+           }
+          },
+          "summary": "El segundo teléfono no es válido"
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "description": "El número pasó su límite: 30 llamadas o 2000 teléfonos por minuto (`rate_limited`), o tu clave pasó el de la API: espera `Retry-After`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string",
+           "description": "Qué puedes hacer"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "limite": {
+          "value": {
+           "error": "rate_limited",
+           "message": "Este número llegó al límite de consultas: 30 llamadas y 2000 teléfonos por minuto.",
+           "next_step": "Espera los segundos de Retry-After y vuelve a intentarlo."
+          },
+          "summary": "Límite del número"
+         }
+        }
+       }
+      },
+      "headers": {
+       "Retry-After": {
+        "description": "Segundos que esperar antes de reintentar",
+        "schema": {
+         "type": "integer"
+        }
+       }
+      }
+     },
+     "502": {
+      "description": "WhatsApp no respondió o no dio el resultado de todos los teléfonos (`provider_error`): reintenta.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "503": {
+      "description": "El número no está conectado (`device_unavailable`): reconéctalo por QR (`POST /connect-links`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string",
+           "description": "Qué puedes hacer"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "desconectado": {
+          "value": {
+           "error": "device_unavailable",
+           "message": "El número no está conectado.",
+           "next_step": "Reconecta el número por QR (POST /connect-links) y vuelve a intentarlo."
+          },
+          "summary": "Número desconectado"
+         }
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "read",
+    "x-fc-permission": "conversations:read",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "whatsapp_qr"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     },
+     {
+      "per_minute": 30,
+      "scope": "device"
+     },
+     {
+      "phones_per_minute": 2000,
+      "scope": "device"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   }
+  },
+  "/api/v1/devices/{device}/proxy": {
+   "put": {
+    "operationId": "device.updateProxy",
+    "description": "**Permiso requerido:** **Números de WhatsApp → Editar**\n\nSolo QR. Configura un proxy propio (`http`, `https` o `socks5`, con host y puerto válidos) en un número por QR. La URL no se guarda en Funnelchat ni aparece en `GET /devices/{device}`, y el usuario y la clave siempre vuelven enmascarados.\n`enabled` es opcional y solo acepta `true` (para quitar el proxy usa `DELETE`). No todos los números por QR admiten proxy. Si el tuyo no lo admite o es un número oficial (Meta), responde `422 provider_unsupported`. Si el proveedor rechaza el proxy, responde `502` y emite `device.proxy_failed`.",
+    "summary": "Configurar el proxy de un número",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "Id del número (`dev_…`)",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateDeviceProxyRequest"
+       },
+       "examples": {
+        "proxy": {
+         "value": {
+          "url": "http://usuario:clave@proxy.ejemplo.com:8080",
+          "enabled": true
+         },
+         "summary": "Proxy HTTP con credenciales"
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Proxy configurado en el proveedor. Usuario y clave siempre enmascarados.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeviceProxyResponse"
+        },
+        "examples": {
+         "configurado": {
+          "value": {
+           "proxy": {
+            "url": "http://***:***@proxy.ejemplo.com:8080",
+            "enabled": true
+           }
+          },
+          "summary": "Proxy configurado"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "402": {
+      "$ref": "#/components/responses/PaymentRequired"
+     },
+     "403": {
+      "description": "La clave no tiene el permiso **Números de WhatsApp → Editar** (`permission_denied`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "409": {
+      "description": "El número no tiene sesión activa en el proveedor (`device_not_connected`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Número oficial o proveedor sin soporte de proxy propio (`provider_unsupported`), o URL/campo inválido (`validation_failed`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "oficial": {
+          "value": {
+           "error": "provider_unsupported",
+           "message": "El proxy solo aplica a números por QR.",
+           "next_step": "El proxy solo aplica a números por QR."
+          },
+          "summary": "Número oficial o no soportado"
+         },
+         "url_invalida": {
+          "value": {
+           "error": "validation_failed",
+           "message": "La URL del proxy debe usar http, https o socks5 con host y puerto válidos, sin ruta, query ni fragmento.",
+           "errors": {
+            "url": [
+             "La URL del proxy debe usar http, https o socks5 con host y puerto válidos, sin ruta, query ni fragmento."
+            ]
+           }
+          },
+          "summary": "URL inválida"
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "502": {
+      "description": "El proveedor no pudo aplicar el proxy (`provider_unavailable`); se emite `device.proxy_failed`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "write",
+    "x-fc-permission": "accounts:write",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "whatsapp_qr"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   },
+   "delete": {
+    "operationId": "device.deleteProxy",
+    "description": "**Permiso requerido:** **Números de WhatsApp → Editar**\n\nSolo QR. Quita el proxy propio configurado en un número por QR. No todos los números por QR admiten proxy. Si el tuyo no lo admite o es un número oficial (Meta), responde `422 provider_unsupported`. Si el proveedor no aplica el cambio, responde `502` y emite `device.proxy_failed`.",
+    "summary": "Quitar el proxy de un número",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "Id del número (`dev_…`)",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Proxy quitado en el proveedor.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/DeviceProxyResponse"
+        },
+        "examples": {
+         "quitado": {
+          "value": {
+           "proxy": {
+            "url": null,
+            "enabled": false
+           }
+          },
+          "summary": "Proxy quitado"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "402": {
+      "$ref": "#/components/responses/PaymentRequired"
+     },
+     "403": {
+      "description": "La clave no tiene el permiso **Números de WhatsApp → Editar** (`permission_denied`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "409": {
+      "description": "El número no tiene sesión activa en el proveedor (`device_not_connected`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Número oficial o proveedor sin soporte de proxy propio (`provider_unsupported`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "oficial": {
+          "value": {
+           "error": "provider_unsupported",
+           "message": "El proxy solo aplica a números por QR.",
+           "next_step": "El proxy solo aplica a números por QR."
+          },
+          "summary": "Número oficial o no soportado"
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "502": {
+      "description": "El proveedor no pudo quitar el proxy (`provider_unavailable`); se emite `device.proxy_failed`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "write",
+    "x-fc-permission": "accounts:write",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "whatsapp_qr"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   }
+  },
+  "/api/v1/devices/{device}/profile": {
+   "get": {
+    "operationId": "device.showWhatsAppProfile",
+    "description": "**Permiso requerido:** **Números de WhatsApp → Ver**\n\nSolo QR. El perfil de WhatsApp del número: nombre, recado y foto, como los ve WhatsApp ahora. Lo que no\ntiene llega `null`. `picture_url` es temporal: no la guardes. Un número oficial responde `422 provider_unsupported`\n(usa `GET /devices/{device}/business-profile`).",
+    "summary": "Ver el perfil de WhatsApp",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "Id del número (`dev_…`)",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "El perfil de WhatsApp.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WhatsAppProfileResource"
+        },
+        "examples": {
+         "perfil": {
+          "value": {
+           "profile": {
+            "name": "Ventas Funnelchat",
+            "about": "Atendemos de lunes a viernes",
+            "picture_url": "https://pps.whatsapp.net/v/t61.24694-24/48123456_n.jpg"
+           }
+          },
+          "summary": "Perfil de un número QR"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "402": {
+      "$ref": "#/components/responses/PaymentRequired"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "409": {
+      "description": "El número no tiene sesión activa en WhatsApp (`device_not_connected`): reconéctalo por QR.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "El número es oficial (`provider_unsupported`, con `next_step`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string",
+           "description": "Qué puedes hacer"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "oficial": {
+          "value": {
+           "error": "provider_unsupported",
+           "message": "Esta acción no está disponible para este tipo de número.",
+           "next_step": "Esta ruta solo lee el perfil de WhatsApp de números por QR. En un número oficial usa GET /devices/{device}/business-profile."
+          },
+          "summary": "Número oficial"
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "502": {
+      "description": "WhatsApp no respondió (`provider_unavailable`): reintenta en unos minutos.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "read",
+    "x-fc-permission": "accounts:read",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "whatsapp_qr"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   },
+   "put": {
+    "operationId": "device.updateWhatsAppProfile",
+    "description": "**Permiso requerido:** **Números de WhatsApp → Editar**\n\nSolo QR. Cambia el nombre, el recado o la foto del perfil de WhatsApp del número; lo que no mandas no cambia. Manda al menos uno. No todos los números por QR admiten este cambio. Si el tuyo no lo admite, responde `422 provider_unsupported`.\n\nNo es `alias` ni `image` de `PUT /devices/{device}`: esos son del panel y no cambian WhatsApp.\n\n`picture` es una URL `https` a un jpg o png público (hasta 5 MB y 8000 px por lado). Funnelchat baja la imagen,\nla valida por su contenido y guarda una copia; a WhatsApp le llega la URL de esa copia, que la respuesta trae en\n`picture_url`. Si no se puede bajar o no es un jpg o png válido, responde `422 validation_failed` con\n`errors.picture` y no cambia ningún campo.\n\nLos campos se aplican en este orden: `name`, `about`, `picture`. Si WhatsApp no aplica uno, responde\n`422 provider_rejected` con `errors.<campo>` y los anteriores ya quedaron aplicados. La respuesta trae lo que se\naplicó.",
+    "summary": "Editar el nombre, el recado y la foto de WhatsApp",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "Id del número (`dev_…`)",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateWhatsAppProfileRequest"
+       },
+       "examples": {
+        "perfil": {
+         "value": {
+          "name": "Ventas Funnelchat",
+          "about": "Atendemos de lunes a viernes"
+         },
+         "summary": "Nombre y recado"
+        },
+        "recado": {
+         "value": {
+          "about": "Atendemos de lunes a viernes"
+         },
+         "summary": "Solo el recado"
+        },
+        "foto": {
+         "value": {
+          "picture": "https://cdn.ejemplo.com/logo.png"
+         },
+         "summary": "Solo la foto"
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Lo que se aplicó.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/UpdatedWhatsAppProfileResource"
+        },
+        "examples": {
+         "aplicado": {
+          "value": {
+           "profile": {
+            "name": "Ventas Funnelchat",
+            "about": "Atendemos de lunes a viernes"
+           }
+          },
+          "summary": "Los dos campos aplicados"
+         },
+         "foto": {
+          "value": {
+           "profile": {
+            "picture_url": "https://media.funnelchat.app/devices/profile-pictures/1/1-3f2a9c0d1e7b4a6c8d05.png"
+           }
+          },
+          "summary": "La foto aplicada (la copia que recibió WhatsApp)"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "402": {
+      "$ref": "#/components/responses/PaymentRequired"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "409": {
+      "description": "El número no tiene sesión activa en WhatsApp (`device_not_connected`): reconéctalo por QR.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "El número no lo permite (`provider_unsupported`), es oficial y mandaste `name` (`display_name_requires_review`), un campo no es válido, no mandaste ninguno o no se pudo bajar un jpg o png de `picture` (`validation_failed`), o WhatsApp no aplicó un cambio (`provider_rejected`, con `errors.<campo>`). Todos menos `validation_failed` traen `next_step`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string",
+           "description": "Qué puedes hacer"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "no_soportado": {
+          "value": {
+           "error": "provider_unsupported",
+           "message": "Esta acción no está disponible para este tipo de número.",
+           "next_step": "Solo algunos números por QR permiten cambiar el perfil de WhatsApp por la API. Para este número, cámbialo desde el celular."
+          },
+          "summary": "Número que no lo permite"
+         },
+         "nombre_oficial": {
+          "value": {
+           "error": "display_name_requires_review",
+           "message": "En un número oficial el nombre visible lo aprueba Meta."
+          },
+          "summary": "Nombre en un número oficial"
+         },
+         "sin_campos": {
+          "value": {
+           "error": "validation_failed",
+           "message": "Manda al menos uno de estos campos: name, about o picture.",
+           "errors": {
+            "profile": [
+             "Manda al menos uno de estos campos: name, about o picture."
+            ]
+           }
+          },
+          "summary": "Sin ningún campo"
+         },
+         "foto": {
+          "value": {
+           "error": "validation_failed",
+           "message": "No pude bajar una imagen jpg o png de hasta 5 MB y 8000 px por lado de esa URL. Revisa que sea pública y vuelve a intentarlo.",
+           "errors": {
+            "picture": [
+             "No pude bajar una imagen jpg o png de hasta 5 MB y 8000 px por lado de esa URL. Revisa que sea pública y vuelve a intentarlo."
+            ]
+           }
+          },
+          "summary": "De picture no salió un jpg o png válido"
+         },
+         "rechazado": {
+          "value": {
+           "error": "provider_rejected",
+           "message": "WhatsApp no aplicó el cambio.",
+           "next_step": "Revisa el valor de ese campo y vuelve a intentarlo. Los campos anteriores a él, en el orden de la documentación, ya quedaron aplicados.",
+           "errors": {
+            "about": [
+             "WhatsApp no aplicó este cambio."
+            ]
+           }
+          },
+          "summary": "WhatsApp no aplicó un cambio"
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "502": {
+      "description": "WhatsApp no respondió (`provider_unavailable`): reintenta en unos minutos.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "write",
+    "x-fc-permission": "accounts:write",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "whatsapp_qr"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   }
+  },
+  "/api/v1/devices/{device}/privacy": {
+   "put": {
+    "operationId": "device.updateWhatsAppPrivacy",
+    "description": "**Permiso requerido:** **Números de WhatsApp → Editar**\n\nSolo QR. Cambia la privacidad de la cuenta de WhatsApp del número; lo que no mandas no cambia. Manda al menos\nun ajuste. No todos los números por QR admiten esta operación. Si el tuyo no la admite o es un número oficial (Meta), responde `422 provider_unsupported`.\n\nNo hay `GET` de la privacidad: WhatsApp no deja leer estos ajustes por la API y Funnelchat no guarda copia. La\nrespuesta trae lo que se aplicó. Sí puedes leer la lista de excluidos de un ajuste con\n`GET /devices/{device}/privacy/disallowed-contacts`.\n\n- `last_seen`, `profile_photo` y `about`: `all`, `contacts`, `contacts_except` o `nobody`. `group_add`: `all`,\n  `contacts` o `contacts_except`.\n- `contacts_except` es «mis contactos, excepto…»: `except_add` y `except_remove` (teléfonos con código de país,\n  solo dígitos, sin `+`) cambian la lista de excluidos de cada ajuste en `contacts_except` del mismo pedido. Los\n  que ya están no hace falta mandarlos. Sin un ajuste en `contacts_except`, esas listas responden `422`.\n- `online`: `all` o `same_as_last_seen`. `read_receipts`: `true` o `false`. `default_message_duration`: `off`,\n  `24h`, `7d` o `90d`.\n\nSe aplican en este orden: `last_seen`, `profile_photo`, `about`, `group_add`, `online`, `read_receipts`,\n`default_message_duration`. Si WhatsApp no aplica uno, responde `422 provider_rejected` con `errors.<campo>` y los\nanteriores ya quedaron aplicados.",
+    "summary": "Cambiar la privacidad de WhatsApp",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "Id del número (`dev_…`)",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/UpdateWhatsAppPrivacyRequest"
+       },
+       "examples": {
+        "excepto": {
+         "value": {
+          "last_seen": "contacts_except",
+          "except_add": [
+           "5491155550001"
+          ]
+         },
+         "summary": "Última vez para mis contactos, excepto uno"
+        },
+        "varios": {
+         "value": {
+          "profile_photo": "contacts",
+          "group_add": "contacts",
+          "online": "same_as_last_seen",
+          "read_receipts": false,
+          "default_message_duration": "7d"
+         },
+         "summary": "Varios ajustes a la vez"
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Lo que se aplicó.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WhatsAppPrivacyResource"
+        },
+        "examples": {
+         "aplicado": {
+          "value": {
+           "privacy": {
+            "last_seen": "contacts_except",
+            "profile_photo": "contacts",
+            "about": "contacts",
+            "group_add": "contacts",
+            "online": "same_as_last_seen",
+            "read_receipts": false,
+            "default_message_duration": "7d",
+            "except_add": [
+             "5491155550001"
+            ],
+            "except_remove": [
+             "5491155550002"
+            ]
+           }
+          },
+          "summary": "Ajustes aplicados"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "402": {
+      "$ref": "#/components/responses/PaymentRequired"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "409": {
+      "description": "El número no tiene sesión activa en WhatsApp (`device_not_connected`): reconéctalo por QR.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "El número no lo permite (`provider_unsupported`), un ajuste no es válido o no mandaste ninguno (`validation_failed`; `group_add: nobody` no vale), o WhatsApp no aplicó un ajuste (`provider_rejected`, con `errors.<campo>`). `provider_unsupported` y `provider_rejected` traen `next_step`.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string",
+           "description": "Qué puedes hacer"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "no_soportado": {
+          "value": {
+           "error": "provider_unsupported",
+           "message": "Esta acción no está disponible para este tipo de número.",
+           "next_step": "Solo algunos números por QR permiten cambiar la privacidad por la API. Para este número, cámbiala desde el celular."
+          },
+          "summary": "Número que no lo permite"
+         },
+         "grupos_nadie": {
+          "value": {
+           "error": "validation_failed",
+           "message": "Usa all, contacts o contacts_except.",
+           "errors": {
+            "group_add": [
+             "Usa all, contacts o contacts_except."
+            ]
+           }
+          },
+          "summary": "group_add en nobody"
+         },
+         "rechazado": {
+          "value": {
+           "error": "provider_rejected",
+           "message": "WhatsApp no aplicó el cambio.",
+           "next_step": "Revisa el valor de ese campo y vuelve a intentarlo. Los campos anteriores a él, en el orden de la documentación, ya quedaron aplicados.",
+           "errors": {
+            "last_seen": [
+             "WhatsApp no aplicó este cambio."
+            ]
+           }
+          },
+          "summary": "WhatsApp no aplicó un cambio"
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "502": {
+      "description": "WhatsApp no respondió (`provider_unavailable`): reintenta en unos minutos.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "write",
+    "x-fc-permission": "accounts:write",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "whatsapp_qr"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     }
+    ],
+    "x-fc-domain": "accounts"
+   }
+  },
+  "/api/v1/devices/{device}/privacy/disallowed-contacts": {
+   "get": {
+    "operationId": "device.whatsAppDisallowedContacts",
+    "description": "**Permiso requerido:** **Números de WhatsApp → Ver**\n\nSolo QR. Los teléfonos excluidos de un ajuste de privacidad en `contacts_except` («mis contactos,\nexcepto…»). `setting` es `last_seen`, `profile_photo`, `about` o `group_add`; sin él responde `422`. No todos los números por QR admiten esta operación. Si el tuyo no la admite o es un número oficial (Meta), responde `422 provider_unsupported`.",
+    "summary": "Ver los contactos excluidos de un ajuste",
+    "tags": [
+     "Números"
+    ],
+    "parameters": [
+     {
+      "name": "device",
+      "in": "path",
+      "required": true,
+      "description": "Id del número (`dev_…`)",
+      "schema": {
+       "type": "string",
+       "pattern": "^dev_[A-Za-z0-9]{23}$",
+       "examples": [
+        "dev_Aj6gAFmh4vPfCz7M7TwPMrj"
+       ]
+      }
+     },
+     {
+      "name": "setting",
+      "in": "query",
+      "required": true,
+      "description": "El ajuste",
+      "schema": {
+       "type": "string",
+       "enum": [
+        "last_seen",
+        "profile_photo",
+        "about",
+        "group_add"
+       ]
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Los excluidos del ajuste.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/WhatsAppDisallowedContactsResource"
+        },
+        "examples": {
+         "excluidos": {
+          "value": {
+           "setting": "last_seen",
+           "phones": [
+            "5491155550001",
+            "573001112233"
+           ]
+          },
+          "summary": "Dos excluidos de la última vez"
+         }
+        }
+       }
+      }
+     },
+     "401": {
+      "$ref": "#/components/responses/AccountsAuthenticationException"
+     },
+     "402": {
+      "$ref": "#/components/responses/PaymentRequired"
+     },
+     "403": {
+      "$ref": "#/components/responses/Forbidden"
+     },
+     "404": {
+      "$ref": "#/components/responses/AccountsModelNotFoundException"
+     },
+     "409": {
+      "description": "El número no tiene sesión activa en WhatsApp (`device_not_connected`): reconéctalo por QR.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "El número no lo permite (`provider_unsupported`, con `next_step`) o falta `setting` o no es válido (`validation_failed`).",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          },
+          "next_step": {
+           "type": "string",
+           "description": "Qué puedes hacer"
+          },
+          "errors": {
+           "type": "object",
+           "additionalProperties": {
+            "type": "array",
+            "items": {
+             "type": "string"
+            }
+           }
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        },
+        "examples": {
+         "no_soportado": {
+          "value": {
+           "error": "provider_unsupported",
+           "message": "Esta acción no está disponible para este tipo de número.",
+           "next_step": "Solo algunos números por QR permiten cambiar la privacidad por la API. Para este número, cámbiala desde el celular."
+          },
+          "summary": "Número que no lo permite"
+         },
+         "sin_setting": {
+          "value": {
+           "error": "validation_failed",
+           "message": "Usa last_seen, profile_photo, about o group_add.",
+           "errors": {
+            "setting": [
+             "Usa last_seen, profile_photo, about o group_add."
+            ]
+           }
+          },
+          "summary": "Sin setting"
+         }
+        }
+       }
+      }
+     },
+     "429": {
+      "$ref": "#/components/responses/TooManyRequests"
+     },
+     "502": {
+      "description": "WhatsApp no respondió (`provider_unavailable`): reintenta en unos minutos.",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "object",
+         "properties": {
+          "error": {
+           "type": "string"
+          },
+          "message": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "error",
+          "message"
+         ]
+        }
+       }
+      }
+     }
+    },
+    "x-fc-access": "read",
+    "x-fc-permission": "accounts:read",
+    "x-fc-destructive": false,
+    "x-fc-superficie": "whatsapp",
+    "x-fc-channel-types": [
+     "whatsapp_qr"
+    ],
+    "x-fc-rate-limit": [
+     {
+      "per_minute": 200,
+      "scope": "workspace"
+     }
+    ],
     "x-fc-domain": "accounts"
    }
   },
@@ -64066,6 +66725,67 @@
     "x-fc-status": "live",
     "x-fc-superficie": "whatsapp",
     "x-fc-subscribable": false,
+    "tags": [
+     "Webhooks"
+    ],
+    "x-fc-domain": "accounts"
+   }
+  },
+  "device.proxy_failed": {
+   "post": {
+    "description": "Falló el proxy configurado para un número por QR (`reason`). Nunca trae la URL ni las credenciales del proxy.",
+    "summary": "device.proxy_failed",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "properties": {
+         "data": {
+          "type": "object",
+          "properties": {
+           "workspace_id": {
+            "type": [
+             "integer",
+             "null"
+            ],
+            "description": "The workspace the event belongs to: the one of the subscriptions that get it (a subscription only gets the events of its workspace). `null` only if the account has no workspace.",
+            "x-fc-pending": "accounts-workspaces"
+           }
+          }
+         }
+        }
+       },
+       "example": {
+        "id": "evt_0f8e4b526c1d4c7a9a3e2b5d",
+        "type": "device.proxy_failed",
+        "version": 1,
+        "occurred_at": "2026-10-05T03:00:00Z",
+        "data": {
+         "device": {
+          "id": "dev_Ac7Ku7iIZDXJTjdCu0UB1mX",
+          "name": "Ventas",
+          "number": "5491100000000",
+          "connection": "qr",
+          "external_reference": "cliente-42",
+          "channel_type": "whatsapp_qr",
+          "platform": "whatsapp"
+         },
+         "reason": "proxy_unreachable",
+         "failed_at": "2026-10-05T03:00:00Z",
+         "workspace_id": 37
+        }
+       }
+      }
+     }
+    },
+    "responses": {
+     "2XX": {
+      "description": "Cualquier `2xx` en 10 segundos confirma la entrega."
+     }
+    },
+    "x-fc-status": "live",
+    "x-fc-superficie": "whatsapp",
     "tags": [
      "Webhooks"
     ],
@@ -81429,7 +84149,8 @@
         "group.message_received",
         "group.reaction_added",
         "group_join_request.created",
-        "group_join_request.revoked"
+        "group_join_request.revoked",
+        "device.proxy_failed"
        ]
       },
       "minItems": 1,
@@ -83461,7 +86182,8 @@
         "group.message_received",
         "group.reaction_added",
         "group_join_request.created",
-        "group_join_request.revoked"
+        "group_join_request.revoked",
+        "device.proxy_failed"
        ]
       },
       "minItems": 1,
@@ -85469,6 +88191,1100 @@
     ],
     "title": "WhatsappFormResource"
    },
+   "BulkDeleteDevicesRequest": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "device_ids": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": {
+       "type": "string",
+       "description": "Id del número (`dev_…`)."
+      },
+      "description": "Lista explícita de hasta 50 ids de números a borrar."
+     }
+    },
+    "required": [
+     "device_ids"
+    ]
+   },
+   "BulkDeleteDevicesResponse": {
+    "type": "object",
+    "properties": {
+     "deleted": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Ids borrados en esta llamada."
+     },
+     "failed": {
+      "type": "array",
+      "items": {
+       "$ref": "#/components/schemas/BulkDeleteDevicesFailure"
+      },
+      "description": "Ids que no se pudieron borrar, con su código de error."
+     }
+    },
+    "required": [
+     "deleted",
+     "failed"
+    ]
+   },
+   "DeviceBusinessCategoriesResource": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "items": {
+       "type": "object",
+       "properties": {
+        "id": {
+         "type": "string",
+         "description": "Id estable de la categoría: el que va en `categories` de `PATCH /devices/{device}/business-profile`"
+        },
+        "label": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Clave de la categoría en WhatsApp"
+        },
+        "name": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "Nombre para mostrar, en el idioma del número"
+        }
+       },
+       "required": [
+        "id",
+        "label",
+        "name"
+       ]
+      }
+     }
+    },
+    "required": [
+     "data"
+    ],
+    "title": "DeviceBusinessCategoriesResource"
+   },
+   "DeviceBusinessProfileResource": {
+    "type": "object",
+    "properties": {
+     "kind": {
+      "type": "string",
+      "description": "`official` o `qr`"
+     },
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Nombre del perfil (solo QR)"
+     },
+     "about": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "«Acerca de» (oficial) o estado (QR)"
+     },
+     "description": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "address": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "email": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "websites": {
+      "type": "array",
+      "description": "Sitios web, hasta dos en un oficial",
+      "items": {
+       "type": "string"
+      }
+     },
+     "vertical": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Rubro de Meta, o `null`"
+     },
+     "categories": {
+      "type": "array",
+      "description": "Categorías del perfil de WhatsApp Business (sólo números QR).",
+      "items": {
+       "type": "string"
+      }
+     },
+     "hours": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "Solo QR. Horario de atención del perfil de WhatsApp Business, o `null` si no tiene. No viene en un oficial.",
+      "properties": {
+       "timezone": {
+        "type": "string",
+        "description": "Zona horaria IANA"
+       },
+       "mode": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "enum": [
+         "specific_hours",
+         "open_24h",
+         "appointment_only",
+         null
+        ]
+       },
+       "days": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "properties": {
+          "day": {
+           "type": "string",
+           "enum": [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday"
+           ]
+          },
+          "open": {
+           "type": "string",
+           "description": "HH:MM"
+          },
+          "close": {
+           "type": "string",
+           "description": "HH:MM"
+          }
+         },
+         "required": [
+          "day",
+          "open",
+          "close"
+         ]
+        }
+       }
+      },
+      "required": [
+       "timezone",
+       "mode",
+       "days"
+      ]
+     },
+     "profile_picture_url": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "URL de la foto; en un oficial es temporal"
+     },
+     "is_business": {
+      "type": "boolean"
+     },
+     "editable_fields": {
+      "type": "array",
+      "description": "Campos que cambia la API: los de un número oficial (Meta). En un número por QR compatible con WhatsApp Business, `description`, `email`, `address`, `websites`, `categories` y `hours`. En los demás números por QR devuelve `[]`",
+      "items": {
+       "type": "string"
+      }
+     },
+     "can_edit": {
+      "type": "boolean",
+      "description": "`true` si puedes cambiar este perfil"
+     },
+     "edit_blocked_reason": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Por qué no se puede cambiar, o `null`. `qr`: el número QR no usa WhatsApp Business o su proveedor no lo permite",
+      "enum": [
+       "payment_expired",
+       "not_owner",
+       "qr",
+       null
+      ]
+     }
+    },
+    "required": [
+     "kind",
+     "name",
+     "about",
+     "description",
+     "address",
+     "email",
+     "websites",
+     "vertical",
+     "categories",
+     "profile_picture_url",
+     "is_business",
+     "editable_fields",
+     "can_edit",
+     "edit_blocked_reason"
+    ],
+    "title": "DeviceBusinessProfileResource"
+   },
+   "DeviceBusinessProfileUpdateResource": {
+    "type": "object",
+    "properties": {
+     "updated_fields": {
+      "type": "array",
+      "description": "Campos que se enviaron a Meta o al proveedor del QR.",
+      "items": {
+       "type": "string"
+      }
+     },
+     "profile": {
+      "type": [
+       "object",
+       "null"
+      ],
+      "description": "El perfil releído, o `null` si falló la relectura",
+      "properties": {
+       "kind": {
+        "type": "string",
+        "description": "`official` o `qr`"
+       },
+       "name": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Nombre del perfil (solo QR)"
+       },
+       "about": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "«Acerca de» (oficial) o estado (QR)"
+       },
+       "description": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "address": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "email": {
+        "type": [
+         "string",
+         "null"
+        ]
+       },
+       "websites": {
+        "type": "array",
+        "description": "Sitios web, hasta dos en un oficial",
+        "items": {
+         "type": "string"
+        }
+       },
+       "vertical": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "Rubro de Meta, o `null`"
+       },
+       "categories": {
+        "type": "array",
+        "description": "Categorías del perfil de WhatsApp Business (sólo números QR).",
+        "items": {
+         "type": "string"
+        }
+       },
+       "hours": {
+        "type": [
+         "object",
+         "null"
+        ],
+        "description": "Solo QR. Horario de atención del perfil de WhatsApp Business, o `null` si no tiene. No viene en un oficial.",
+        "properties": {
+         "timezone": {
+          "type": "string",
+          "description": "Zona horaria IANA"
+         },
+         "mode": {
+          "type": [
+           "string",
+           "null"
+          ],
+          "enum": [
+           "specific_hours",
+           "open_24h",
+           "appointment_only",
+           null
+          ]
+         },
+         "days": {
+          "type": "array",
+          "items": {
+           "type": "object",
+           "properties": {
+            "day": {
+             "type": "string",
+             "enum": [
+              "monday",
+              "tuesday",
+              "wednesday",
+              "thursday",
+              "friday",
+              "saturday",
+              "sunday"
+             ]
+            },
+            "open": {
+             "type": "string",
+             "description": "HH:MM"
+            },
+            "close": {
+             "type": "string",
+             "description": "HH:MM"
+            }
+           },
+           "required": [
+            "day",
+            "open",
+            "close"
+           ]
+          }
+         }
+        },
+        "required": [
+         "timezone",
+         "mode",
+         "days"
+        ]
+       },
+       "profile_picture_url": {
+        "type": [
+         "string",
+         "null"
+        ],
+        "description": "URL de la foto; en un oficial es temporal"
+       },
+       "is_business": {
+        "type": "boolean"
+       },
+       "editable_fields": {
+        "type": "array",
+        "description": "Campos que cambia la API: los de un número oficial (Meta). En un número por QR compatible con WhatsApp Business, `description`, `email`, `address`, `websites`, `categories` y `hours`. En los demás números por QR devuelve `[]`",
+        "items": {
+         "type": "string"
+        }
+       },
+       "can_edit": {
+        "type": "boolean",
+        "description": "`true` si puedes cambiar este perfil"
+       },
+       "edit_blocked_reason": {
+        "type": "null",
+        "description": "Por qué no se puede cambiar, o `null`"
+       }
+      },
+      "required": [
+       "kind",
+       "name",
+       "about",
+       "description",
+       "address",
+       "email",
+       "websites",
+       "vertical",
+       "categories",
+       "profile_picture_url",
+       "is_business",
+       "editable_fields",
+       "can_edit",
+       "edit_blocked_reason"
+      ]
+     }
+    },
+    "required": [
+     "updated_fields",
+     "profile"
+    ],
+    "title": "DeviceBusinessProfileUpdateResource"
+   },
+   "DeviceProxyResponse": {
+    "type": "object",
+    "properties": {
+     "proxy": {
+      "$ref": "#/components/schemas/DeviceProxy"
+     }
+    },
+    "required": [
+     "proxy"
+    ]
+   },
+   "PairingCodeRequest": {
+    "type": "object",
+    "description": "El teléfono del número que se conecta.",
+    "properties": {
+     "phone": {
+      "type": "string",
+      "description": "Código de país y número, solo dígitos (8 a 15), sin `+`",
+      "pattern": "^[0-9]{8,15}$",
+      "examples": [
+       "5491155550001"
+      ]
+     }
+    },
+    "required": [
+     "phone"
+    ],
+    "title": "PairingCodeRequest"
+   },
+   "PairingCodeResource": {
+    "type": "object",
+    "properties": {
+     "code": {
+      "type": "string",
+      "description": "El código para escribir en WhatsApp",
+      "examples": [
+       "ABCD-EFGH"
+      ]
+     },
+     "expires_in_seconds": {
+      "type": "integer",
+      "description": "Segundos para usarlo (hoy 120); después, pide otro"
+     },
+     "device_id": {
+      "type": [
+       "string",
+       "integer"
+      ],
+      "description": "El número (`dev_…`)"
+     }
+    },
+    "required": [
+     "code",
+     "expires_in_seconds",
+     "device_id"
+    ],
+    "title": "PairingCodeResource"
+   },
+   "PhoneCheckRequest": {
+    "type": "object",
+    "description": "Los teléfonos que se consultan.",
+    "properties": {
+     "phones": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 500,
+      "description": "De 1 a 500 teléfonos: código de país y número, solo dígitos (8 a 15), sin `+`",
+      "items": {
+       "type": "string",
+       "pattern": "^[1-9][0-9]{7,14}$",
+       "examples": [
+        "5491155550001"
+       ]
+      }
+     }
+    },
+    "required": [
+     "phones"
+    ],
+    "title": "PhoneCheckRequest"
+   },
+   "PhoneCheckResource": {
+    "type": "object",
+    "properties": {
+     "data": {
+      "type": "array",
+      "description": "Una fila por teléfono, en el orden del pedido",
+      "items": {
+       "type": "object",
+       "properties": {
+        "input": {
+         "type": "string",
+         "description": "El teléfono tal como lo mandaste"
+        },
+        "phone": {
+         "type": "string",
+         "description": "El teléfono consultado: código de país y número, solo dígitos",
+         "examples": [
+          "5491155550001"
+         ]
+        },
+        "exists": {
+         "type": "boolean",
+         "description": "Si el teléfono tiene WhatsApp"
+        },
+        "whatsapp_id": {
+         "type": [
+          "string",
+          "null"
+         ],
+         "description": "`<phone>@c.us` si tiene WhatsApp; `null` si no",
+         "examples": [
+          "5491155550001@c.us"
+         ]
+        }
+       },
+       "required": [
+        "input",
+        "phone",
+        "exists",
+        "whatsapp_id"
+       ]
+      }
+     },
+     "meta": {
+      "type": "object",
+      "description": "Los conteos",
+      "properties": {
+       "checked": {
+        "type": "integer",
+        "description": "Teléfonos consultados (filas de `data`)"
+       },
+       "exists": {
+        "type": "integer",
+        "description": "Con WhatsApp"
+       },
+       "not_exists": {
+        "type": "integer",
+        "description": "Sin WhatsApp"
+       }
+      },
+      "required": [
+       "checked",
+       "exists",
+       "not_exists"
+      ]
+     }
+    },
+    "required": [
+     "data",
+     "meta"
+    ],
+    "title": "PhoneCheckResource"
+   },
+   "UpdateDeviceBusinessProfileRequest": {
+    "type": "object",
+    "description": "Campos del perfil a cambiar; al menos uno. Oficial: `about`, `address`, `description`, `email`, `websites` y `vertical`. QR con WhatsApp Business: `description`, `email`, `address`, `websites`, `categories` y `hours`.",
+    "properties": {
+     "about": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 139,
+      "description": "Solo oficial: en un QR responde `422 provider_unsupported`."
+     },
+     "address": {
+      "type": "string",
+      "maxLength": 256,
+      "description": "En un QR, `null` la quita."
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 512,
+      "description": "En un QR, `null` la quita."
+     },
+     "email": {
+      "type": "string",
+      "format": "email",
+      "maxLength": 128,
+      "description": "En un QR, `null` lo quita."
+     },
+     "websites": {
+      "type": "array",
+      "items": {
+       "type": "string",
+       "pattern": "^(?:http://|https://)",
+       "maxLength": 256
+      },
+      "minItems": 1,
+      "maxItems": 2,
+      "description": "Oficial: de 1 a 2, `http://` o `https://`. QR: hasta 2, solo `https://`; `[]` los quita."
+     },
+     "vertical": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Rubro del negocio según Meta; `null` lo quita. Solo oficial.",
+      "enum": [
+       "ALCOHOL",
+       "APPAREL",
+       "AUTO",
+       "BEAUTY",
+       "EDU",
+       "ENTERTAIN",
+       "EVENT_PLAN",
+       "FINANCE",
+       "GOVT",
+       "GROCERY",
+       "HEALTH",
+       "HOTEL",
+       "NONPROFIT",
+       "ONLINE_GAMBLING",
+       "OTC_DRUGS",
+       "OTHER",
+       "PHYSICAL_GAMBLING",
+       "PROF_SERVICES",
+       "RESTAURANT",
+       "RETAIL",
+       "TRAVEL",
+       null
+      ]
+     },
+     "name": {
+      "type": "string",
+      "description": "No se edita aquí: `422 provider_unsupported` (oficial y QR)."
+     },
+     "categories": {
+      "type": "array",
+      "description": "Solo QR con WhatsApp Business: de 1 a 3 ids de `GET /devices/{device}/business-profile/categories`. En un oficial: `422 provider_unsupported`.",
+      "items": {
+       "type": "string",
+       "maxLength": 64
+      },
+      "minItems": 1,
+      "maxItems": 3
+     },
+     "hours": {
+      "type": "object",
+      "description": "Solo QR con WhatsApp Business. En un oficial: `422 provider_unsupported`. `days` va solo con `specific_hours` (de 1 a 7 días distintos, `close` después de `open`); `open_24h` y `appointment_only` van sin `days`.",
+      "properties": {
+       "timezone": {
+        "type": "string",
+        "description": "Zona horaria IANA, por ejemplo `America/Bogota`",
+        "maxLength": 64
+       },
+       "mode": {
+        "type": "string",
+        "enum": [
+         "specific_hours",
+         "open_24h",
+         "appointment_only"
+        ]
+       },
+       "days": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 7,
+        "items": {
+         "type": "object",
+         "properties": {
+          "day": {
+           "type": "string",
+           "enum": [
+            "monday",
+            "tuesday",
+            "wednesday",
+            "thursday",
+            "friday",
+            "saturday",
+            "sunday"
+           ]
+          },
+          "open": {
+           "type": "string",
+           "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          },
+          "close": {
+           "type": "string",
+           "pattern": "^[0-2][0-9]:[0-5][0-9]$"
+          }
+         },
+         "required": [
+          "day",
+          "open",
+          "close"
+         ]
+        }
+       }
+      },
+      "required": [
+       "timezone",
+       "mode"
+      ]
+     }
+    },
+    "title": "UpdateDeviceBusinessProfileRequest"
+   },
+   "UpdateDeviceProxyRequest": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+     "url": {
+      "type": "string",
+      "description": "URL del proxy (`http`, `https` o `socks5`, con host y puerto válidos, sin ruta, query ni fragmento)."
+     },
+     "enabled": {
+      "type": "boolean",
+      "const": true,
+      "description": "Opcional; solo acepta `true`. Para quitar el proxy usa `DELETE`."
+     }
+    },
+    "required": [
+     "url"
+    ]
+   },
+   "UpdateWhatsAppPrivacyRequest": {
+    "type": "object",
+    "properties": {
+     "last_seen": {
+      "type": "string",
+      "enum": [
+       "all",
+       "contacts",
+       "contacts_except",
+       "nobody"
+      ],
+      "description": "Quién ve tu «última vez»"
+     },
+     "profile_photo": {
+      "type": "string",
+      "enum": [
+       "all",
+       "contacts",
+       "contacts_except",
+       "nobody"
+      ],
+      "description": "Quién ve tu foto de perfil"
+     },
+     "about": {
+      "type": "string",
+      "enum": [
+       "all",
+       "contacts",
+       "contacts_except",
+       "nobody"
+      ],
+      "description": "Quién ve tu recado"
+     },
+     "group_add": {
+      "type": "string",
+      "enum": [
+       "all",
+       "contacts",
+       "contacts_except"
+      ],
+      "description": "Quién puede agregarte a grupos (no admite `nobody`)"
+     },
+     "online": {
+      "type": "string",
+      "enum": [
+       "all",
+       "same_as_last_seen"
+      ],
+      "description": "Quién ve cuando estás en línea"
+     },
+     "read_receipts": {
+      "type": "boolean",
+      "description": "Confirmaciones de lectura (los dos tics azules)"
+     },
+     "default_message_duration": {
+      "type": "string",
+      "enum": [
+       "off",
+       "24h",
+       "7d",
+       "90d"
+      ],
+      "description": "Duración de los mensajes temporales en los chats nuevos"
+     },
+     "except_add": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+       "type": "string",
+       "pattern": "^[1-9][0-9]{7,14}$"
+      },
+      "description": "Teléfonos que se suman a la lista de excluidos de cada ajuste en `contacts_except` de este pedido"
+     },
+     "except_remove": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+       "type": "string",
+       "pattern": "^[1-9][0-9]{7,14}$"
+      },
+      "description": "Teléfonos que salen de la lista de excluidos de cada ajuste en `contacts_except` de este pedido"
+     }
+    },
+    "minProperties": 1,
+    "additionalProperties": false
+   },
+   "UpdateWhatsAppProfileRequest": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 25,
+      "description": "Nombre del perfil de WhatsApp"
+     },
+     "about": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 139,
+      "description": "Recado del perfil"
+     },
+     "picture": {
+      "type": "string",
+      "format": "uri",
+      "maxLength": 2048,
+      "description": "Foto del perfil: URL `https` (sin otro puerto que el 443) de una imagen jpg o png pública, de hasta 5 MB y 8000 px por lado. Funnelchat la baja, revisa que sea jpg o png por su contenido y guarda una copia; a WhatsApp le llega esa copia, no tu URL."
+     }
+    },
+    "minProperties": 1,
+    "additionalProperties": false
+   },
+   "UpdatedWhatsAppProfileResource": {
+    "type": "object",
+    "properties": {
+     "profile": {
+      "type": "object",
+      "description": "Los campos que se aplicaron, con el valor que mandaste. La foto sale como `picture_url`, la URL de la copia que recibió WhatsApp.",
+      "properties": {
+       "name": {
+        "type": "string"
+       },
+       "about": {
+        "type": "string"
+       },
+       "picture_url": {
+        "type": "string",
+        "description": "URL de la copia de la foto que recibió WhatsApp (solo si mandaste `picture`)"
+       }
+      }
+     }
+    },
+    "required": [
+     "profile"
+    ]
+   },
+   "WhatsAppDisallowedContactsResource": {
+    "type": "object",
+    "properties": {
+     "setting": {
+      "type": "string",
+      "enum": [
+       "last_seen",
+       "profile_photo",
+       "about",
+       "group_add"
+      ],
+      "description": "El ajuste consultado"
+     },
+     "phones": {
+      "type": "array",
+      "items": {
+       "type": "string"
+      },
+      "description": "Teléfonos excluidos de ese ajuste"
+     }
+    },
+    "required": [
+     "setting",
+     "phones"
+    ]
+   },
+   "WhatsAppPrivacyResource": {
+    "type": "object",
+    "properties": {
+     "privacy": {
+      "type": "object",
+      "description": "Los ajustes que se aplicaron, con el valor que mandaste",
+      "properties": {
+       "last_seen": {
+        "type": "string",
+        "enum": [
+         "all",
+         "contacts",
+         "contacts_except",
+         "nobody"
+        ],
+        "description": "Quién ve tu «última vez»"
+       },
+       "profile_photo": {
+        "type": "string",
+        "enum": [
+         "all",
+         "contacts",
+         "contacts_except",
+         "nobody"
+        ],
+        "description": "Quién ve tu foto de perfil"
+       },
+       "about": {
+        "type": "string",
+        "enum": [
+         "all",
+         "contacts",
+         "contacts_except",
+         "nobody"
+        ],
+        "description": "Quién ve tu recado"
+       },
+       "group_add": {
+        "type": "string",
+        "enum": [
+         "all",
+         "contacts",
+         "contacts_except"
+        ],
+        "description": "Quién puede agregarte a grupos (no admite `nobody`)"
+       },
+       "online": {
+        "type": "string",
+        "enum": [
+         "all",
+         "same_as_last_seen"
+        ],
+        "description": "Quién ve cuando estás en línea"
+       },
+       "read_receipts": {
+        "type": "boolean",
+        "description": "Confirmaciones de lectura (los dos tics azules)"
+       },
+       "default_message_duration": {
+        "type": "string",
+        "enum": [
+         "off",
+         "24h",
+         "7d",
+         "90d"
+        ],
+        "description": "Duración de los mensajes temporales en los chats nuevos"
+       },
+       "except_add": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+         "type": "string",
+         "pattern": "^[1-9][0-9]{7,14}$"
+        },
+        "description": "Teléfonos que se suman a la lista de excluidos de cada ajuste en `contacts_except` de este pedido"
+       },
+       "except_remove": {
+        "type": "array",
+        "maxItems": 100,
+        "items": {
+         "type": "string",
+         "pattern": "^[1-9][0-9]{7,14}$"
+        },
+        "description": "Teléfonos que salen de la lista de excluidos de cada ajuste en `contacts_except` de este pedido"
+       }
+      }
+     }
+    },
+    "required": [
+     "privacy"
+    ]
+   },
+   "WhatsAppProfileResource": {
+    "type": "object",
+    "properties": {
+     "profile": {
+      "$ref": "#/components/schemas/WhatsAppProfile"
+     }
+    },
+    "required": [
+     "profile"
+    ]
+   },
+   "BulkDeleteDevicesFailure": {
+    "type": "object",
+    "properties": {
+     "id": {
+      "type": "string",
+      "description": "Id tal como llegó en `device_ids`."
+     },
+     "error": {
+      "type": "string",
+      "description": "Motivo por el que no se borró (`not_found`, `operation_in_progress`, `not_attempted`…)."
+     }
+    },
+    "required": [
+     "id",
+     "error"
+    ]
+   },
+   "DeviceProxy": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "URL del proxy con usuario y clave enmascarados, o `null` al quitarlo."
+     },
+     "enabled": {
+      "type": "boolean",
+      "description": "`true` tras configurar un proxy; `false` tras quitarlo."
+     }
+    },
+    "required": [
+     "url",
+     "enabled"
+    ]
+   },
+   "WhatsAppProfile": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Nombre del perfil de WhatsApp"
+     },
+     "about": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "description": "Recado del perfil"
+     },
+     "picture_url": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "format": "uri",
+      "description": "URL de la foto que da WhatsApp: es temporal, no la guardes"
+     }
+    },
+    "required": [
+     "name",
+     "about",
+     "picture_url"
+    ]
+   },
    "PendingDeviceConnection": {
     "type": [
      "string",
@@ -86323,7 +90139,7 @@
    "version": "0.1.0",
    "spec": "specs/accounts.json",
    "spec_changes": "La especificación del área con `servers` en la URL base pública y, en el texto, cada permiso nombrado como en el panel («Área → Casilla»), sin el nombre técnico; el nombre técnico queda en `x-fc-permission`. En la publicada, cada operación lleva el nombre y el grupo del portal.",
-   "operations": 51,
+   "operations": 63,
    "excluded_routes": 0,
    "description": ""
   }
@@ -86333,11 +90149,11 @@
   "generated_by": "scripts/generate.mjs",
   "note": "GENERATED: do not edit it. The portal's snapshot plus the pending layers.",
   "inputs": {
-   "spec/funnelchat.json": "b98c53bd7dc167cfc77fbd15bb4334d98f2361d56b3edf3e03949ad723135b47",
+   "spec/funnelchat.json": "05d81d620a95042f807bf0213a1a9f53e8c30c1e1ee28f1e7bf0f07d774baa47",
    "spec/pending.json": "1acc5da9e4eb425af95d8611e040ead5c2d1110308b449d7afa451316c1a51ff",
-   "spec/pending-sandbox.json": "3711e31380d55c147b7221a62dddc9419c4b91c33ab1bdbb4532ffe75d0da2f7"
+   "spec/pending-sandbox.json": "4869e5bc6b8405342b932e3e72e9ce0ec6531fe40b089028f9ab3c76f5a055da"
   },
-  "snapshot_commit": "5c9ed623381df7c7474c6c975b6ba2c73fc18eb4",
+  "snapshot_commit": null,
   "pending_commit": "bde867919d1da0fc9412bad7e67688c3cd2e6a9b",
   "pending_applied": [
    "webhook device.connected [pending.json]",

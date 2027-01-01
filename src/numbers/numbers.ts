@@ -181,6 +181,8 @@ export function connectDevice(app: SandboxApp, device: Device, options: { number
   const connectLinkId = options.connectLinkId ?? null;
   if (connectLinkId !== null) device.lastConnectLinkId = connectLinkId;
   if (options.number) device.number = options.number;
+  else if (device.pairing && device.pairing.expires > Date.now()) device.number = device.pairing.phone;
+  delete device.pairing;
   device.number ??= fakeNumber(device);
   device.connected = true;
   device.firstConnectedAt ??= at;

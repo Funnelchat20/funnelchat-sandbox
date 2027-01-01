@@ -13,6 +13,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { SandboxApp, type Logger } from './app.js';
 import { defaultConfig, mergeConfig, type ConfigInput, type SandboxConfig } from './config.js';
+import { deviceBodySchema } from './handlers/device-settings.js';
 import { handlers, simulationOf } from './handlers/index.js';
 import { groupListQueryErrors, groupSendBodyErrors } from './handlers/groups.js';
 import { SUBSCRIPTION_BODY_ROUTES, subscriptionBodyErrors } from './handlers/webhooks.js';
@@ -169,7 +170,8 @@ export function createSandbox(options: CreateSandboxOptions = {}): Sandbox {
       const route = `${op.method.toUpperCase()} ${op.path}`;
       if (simulationOf(route, config.groupActions) === 'closed') throw routeNotAvailable();
       requestBody = parseBody(await readBody(req), headers['content-type']);
-      const validation = validateRequest(op.operation, match.params, parseQuery(url.searchParams), requestBody, requestBodySchema(op.operation));
+      const schema = deviceBodySchema(route, requestBody, requestBodySchema(op.operation), { app, workspace }, match.params.device);
+      const validation = validateRequest(op.operation, match.params, parseQuery(url.searchParams), requestBody, schema);
       if (!validation.ok) {
         if (validation.kind === 'not_found') throw notFound();
         const invalid = op.operation['x-fc-validation-error'] === 'invalid_request' || INVALID_REQUEST_ROUTES.has(route);
@@ -283,8 +285,8 @@ export function createSandbox(options: CreateSandboxOptions = {}): Sandbox {
       durationMs,
       operation,
       simulated: result.headers?.[SIMULATED_HEADER] === SHAPE_ONLY ? SHAPE_ONLY : null,
-      requestBody: loggable(requestBody),
-      responseBody: loggable(result.body),
+      requestBody: operation === 'device.updateProxy' ? null : loggable(requestBody),
+      responseBody: operation === 'deviceProvisioning.pairingCode' ? null : loggable(result.body),
     });
     app.logger.info(`${method} ${url.pathname}${url.search} → ${result.status} (${durationMs} ms)`);
   }

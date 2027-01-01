@@ -41,6 +41,9 @@ describe('a key of another workspace', () => {
     expect((await b.as('GET', '/api/v1/devices')).body.data).toEqual([]);
     expect(await b.as('GET', `/api/v1/devices/${OFFICIAL}`)).toMatchObject({ status: 404, body: { error: 'not_found', message: 'No encontramos lo que pediste en esta cuenta.' } });
     expect((await b.as('DELETE', `/api/v1/devices/${QR}`)).status).toBe(404);
+    expect((await b.as('PUT', `/api/v1/devices/${QR}/profile`, { name: 'Otro' })).status).toBe(404);
+    expect((await b.as('POST', '/api/v1/devices/delete', { device_ids: [QR] })).body).toEqual({ deleted: [], failed: [{ id: QR, error: 'not_found' }] });
+    expect((await api.call('GET', `/api/v1/devices/${QR}`)).status).toBe(200);
     expect((await b.as('GET', '/api/v1/webhooks')).body.data).toEqual([]);
     expect((await b.as('GET', `/api/v1/webhooks/${subA.id}`)).status).toBe(404);
     expect((await b.as('DELETE', `/api/v1/webhooks/${subA.id}`)).status).toBe(404);

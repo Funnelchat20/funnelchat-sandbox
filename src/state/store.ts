@@ -36,6 +36,13 @@ export interface Workspace {
 }
 
 export interface Device {
+  pairing?: { phone: string; expires: number };
+  checks?: { until: number; calls: number; phones: number };
+  profile?: { name?: string; about?: string };
+  businessProfile?: Record<string, unknown>;
+  privacy?: Record<string, unknown>;
+  exclusions?: Map<string, Set<string>>;
+  proxyEnabled?: boolean;
   id: string;
   /** The workspace the number is in; `null` counts as the default one. */
   workspaceId: number | null;
